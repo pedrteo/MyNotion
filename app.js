@@ -31,6 +31,8 @@
 
   /* ---------------- datas (sempre no fuso local) ---------------- */
   // Capa: arquivo da pasta capas/ ou imagem enviada (data URL pequena)
+  const linkOk = (v) => { try { const u = new URL(String(v || '').trim()); return /^https?:$/.test(u.protocol) ? u.href.slice(0, 500) : ''; } catch (_) { return ''; } };
+  const JP_LINK = 'https://japanese.akitaonrails.com/pt-br/lessons/everyday/first-words/';
   const coverOk = (v) => (typeof v === 'string' && (/^capas\/[a-z0-9][a-z0-9-]{0,80}\.(jpg|jpeg|png|webp)$/.test(v) || (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 450000))) ? v : '';
   const initials = (name) => String(name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 || /^\p{Lu}/u.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '•';
   const pad = (n) => String(n).padStart(2, '0');
@@ -125,7 +127,7 @@
       ],
       notebooks: [
         { id: uid(), name: 'Inglês', color: 'blue', courseId: ids.ingles, paper: 'lines', pages: [uid()], last: 0, createdAt: Date.now(), updatedAt: Date.now() },
-        { id: uid(), name: 'Japonês', color: 'red', courseId: ids.japones, paper: 'grid', pages: [uid()], last: 0, createdAt: Date.now() - 1, updatedAt: Date.now() - 1 },
+        { id: uid(), name: 'Japonês', color: 'red', courseId: ids.japones, paper: 'grid', link: JP_LINK, pages: [uid()], last: 0, createdAt: Date.now() - 1, updatedAt: Date.now() - 1 },
       ],
       plan: [
         { id: uid(), title: 'Inglês', courseId: ids.ingles, days: [1, 3], start: '19:30', end: '20:30', color: 'blue', from: created, until: '' },
@@ -204,6 +206,7 @@
         return {
           id: str(n.id), name: str(n.name, 'Caderno').slice(0, 60) || 'Caderno', color: colorOk(n.color), courseId: n.courseId ? str(n.courseId) : null,
           paper: ['lines', 'grid', 'dots', 'blank'].includes(n.paper) ? n.paper : 'lines', pages: [...new Set(pages)],
+          link: n.link === undefined && /japon/.test(norm(n.name)) ? JP_LINK : linkOk(n.link),
           cover: NB_STYLES[n.cover] ? n.cover : 'auto', glyph: [...str(n.glyph).trim()].slice(0, 3).join(''),
           last: clamp(Math.round(num(n.last)), 0, pages.length - 1), createdAt: num(n.createdAt, Date.now()), updatedAt: num(n.updatedAt, Date.now()),
         };
@@ -1408,6 +1411,7 @@
     let h = 0; for (const ch of String(n.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return keys[h % keys.length];
   }
+  function linkHost(u) { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/$/, '')).slice(0, 60); } catch (_) { return u; } }
   function nbGlyph(n) { if (n.glyph) return n.glyph; const a = nbAuto(n); return a ? a[2] : ([...String(n.name).trim()][0] || '✎').toUpperCase(); }
   function nbCoverArt(n, style) {
     const g = esc(nbGlyph(n));
@@ -1554,11 +1558,11 @@
       ${list.length ? `<div class="shelf">${list.map((n) => {
         const c = n.courseId && courseById(n.courseId);
         const st = nbStyle(n);
-        return `<a class="nb-cover nbs-${st}" href="#/caderno/${encodeURIComponent(n.id)}" style="--nc:var(--c-${n.color})" aria-label="Caderno de ${esc(n.name)}">
+        return `<div class="nb-item" style="--nc:var(--c-${n.color})"><a class="nb-cover nbs-${st}" href="#/caderno/${encodeURIComponent(n.id)}" style="--nc:var(--c-${n.color})" aria-label="Caderno de ${esc(n.name)}">
           ${nbCoverArt(n, st)}
           <span class="nb-label"><i class="nb-tape" aria-hidden="true"></i><b>${esc(n.name)}</b><small>${esc(c && norm(c.name) !== norm(n.name) ? c.name : PAPERS[n.paper])}</small></span>
           <span class="nb-meta">${plural(n.pages.length, 'folha', 'folhas')}</span>
-        </a>`;
+        </a>${n.link ? `<a class="nb-link" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" title="${esc(n.link)}">${icon('arrowRight')}<span><b>Aula online</b><small>${esc(linkHost(n.link))}</small></span></a>` : ''}</div>`;
       }).join('')}
       <button class="nb-cover nb-new" data-action="new-notebook">${icon('plus')}<span>Novo caderno</span></button></div>`
       : empty('notebook', 'Nenhum caderno', 'Crie um caderno para cada matéria.', `<button class="btn btn-primary" data-action="new-notebook">${icon('plus')}Novo caderno</button>`, true)}`;
@@ -1577,6 +1581,7 @@
           <a class="icon-btn" href="#/caderno" aria-label="Voltar aos cadernos">${icon('left')}</a>
           <div class="nb-name"><b>${esc(n.name)}</b><small id="nb-indicator">Folha ${NB.idx + 1} de ${n.pages.length}</small></div>
           <span class="spacer"></span>
+          ${n.link ? `<a class="btn btn-sm nb-link-btn" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" title="${esc(n.link)}">${icon('arrowRight')}Abrir aula</a>` : ''}
           <button class="icon-btn" data-action="nb-export" aria-label="Salvar folha como imagem" title="Salvar folha como imagem">${icon('image')}</button>
           <button class="icon-btn" data-action="nb-focus" aria-label="Tela cheia" title="Tela cheia">${icon('maximize')}</button>
           <button class="icon-btn" data-action="edit-notebook" data-id="${n.id}" aria-label="Ajustes do caderno" title="Ajustes do caderno">${icon('sliders')}</button>
@@ -1884,7 +1889,7 @@
 
   function notebookForm(n) {
     const isNew = !n;
-    n = n || { name: '', color: COLORS[(S.notebooks.length + 3) % COLORS.length], courseId: '', paper: 'lines', cover: 'auto', glyph: '' };
+    n = n || { name: '', color: COLORS[(S.notebooks.length + 3) % COLORS.length], courseId: '', paper: 'lines', cover: 'auto', glyph: '', link: '' };
     openModal({
       title: isNew ? 'Novo caderno' : 'Ajustes do caderno',
       body: `
@@ -1894,12 +1899,13 @@
           <label class="field"><span>Folha</span><select class="select" name="paper">${Object.entries(PAPERS).map(([k, l]) => `<option value="${k}" ${n.paper === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <div class="field full"><span>Cor da capa</span>${colorPicker(n.color)}</div>
           <div class="field full"><span>Estilo da capa</span><div class="nb-styles">${Object.entries(NB_STYLES).map(([k, l]) => `<label class="nb-style-opt" title="${l}"><input type="radio" name="cover" value="${k}" ${(n.cover || 'auto') === k ? 'checked' : ''}><span class="nb-mini nbs-${k}">${k === 'auto' ? icon('spark') : '<span class="nb-art"></span>'}</span><small>${l}</small></label>`).join('')}</div></div>
+          <label class="field full"><span>Link de estudo (abre embaixo da capa)</span><input class="input" name="link" type="url" inputmode="url" maxlength="500" value="${esc(n.link || '')}" placeholder="https://..."></label>
           <label class="field"><span>Símbolo da capa</span><input class="input" name="glyph" maxlength="3" value="${esc(n.glyph || '')}" placeholder="Automático (ex.: あ, Aa, Σ)"></label>
         </div>`,
       extra: isNew ? '' : `<button type="button" class="btn btn-danger" data-action="delete-notebook" data-id="${n.id}">${icon('trash')}Apagar caderno</button>`,
       onSubmit: (fd) => {
         const data = { name: String(fd.get('name')).trim().slice(0, 60), courseId: fd.get('courseId') || null, paper: PAPERS[fd.get('paper')] ? String(fd.get('paper')) : 'lines', color: colorOk(fd.get('color')),
-          cover: NB_STYLES[fd.get('cover')] ? String(fd.get('cover')) : 'auto', glyph: [...String(fd.get('glyph') || '').trim()].slice(0, 3).join('') };
+          link: linkOk(fd.get('link')), cover: NB_STYLES[fd.get('cover')] ? String(fd.get('cover')) : 'auto', glyph: [...String(fd.get('glyph') || '').trim()].slice(0, 3).join('') };
         if (!data.name) return false;
         let newId = null;
         commit(() => {

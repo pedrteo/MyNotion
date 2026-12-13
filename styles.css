@@ -843,6 +843,21 @@ input[type="date"].input { padding-right: 8px; }
 .nb-new .icon { font-size: 26px; }
 .nb-new:hover, .nb-new:focus-visible { color: var(--text); border-color: var(--faint); box-shadow: none; transform: translateY(-2px); }
 
+/* Link de estudo embaixo da capa */
+.nb-item { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.nb-link {
+  display: flex; align-items: center; gap: 9px; padding: 8px 11px; border-radius: 10px; min-width: 0;
+  background: color-mix(in srgb, var(--nc, var(--accent)) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--nc, var(--accent)) 30%, var(--border));
+  color: var(--text); text-decoration: none; transition: background .15s, transform .15s;
+}
+.nb-link .icon { flex: none; color: var(--accent); transform: rotate(-45deg); }
+.nb-link span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.nb-link b { font-size: 13px; }
+.nb-link small { font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-link:hover { background: color-mix(in srgb, var(--accent) 18%, var(--card)); transform: translateY(-1px); }
+.nb-link:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.nb-link-btn .icon { transform: rotate(-45deg); }
+
 /* Escolha do estilo no formulário */
 .nb-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px 6px; }
 .nb-style-opt { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
