@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Foco · estudos e hábitos</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238aadf4'/%3E%3Cpath d='M20 34l8 8 16-18' stroke='%231e2030' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    // Aplica o tema antes de pintar a tela, para não piscar.
+    (function () {
+      var t = 'dark';
+      try {
+        var s = JSON.parse(localStorage.getItem('foco.v1') || '{}');
+        t = (s.settings && s.settings.theme) || 'dark';
+      } catch (e) {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      if (t !== 'light' && t !== 'dark') t = 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Navegação"></aside>
+    <main class="main" id="main" tabindex="-1"></main>
+  </div>
+  <dialog id="modal" class="modal" aria-modal="true"></dialog>
+  <div id="palette-root"></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script src="notion-data.js"></script>
+  <script src="notion-notas.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
