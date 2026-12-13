@@ -6,6 +6,7 @@
 (() => {
   const STORE_KEY = 'foco.v1';
   const TIMER_KEY = 'foco.timer.v1';
+  const NB_STYLES = { auto: 'Automático', ondas: 'Ondas japonesas', correio: 'Correio aéreo', marmore: 'Mármore', noite: 'Céu estrelado', kraft: 'Kraft costurado', geo: 'Bauhaus' };
   const COLORS = ['blue', 'sky', 'teal', 'green', 'yellow', 'peach', 'red', 'pink', 'mauve', 'lavender'];
   const COLOR_NAMES = { mauve: 'Lilás', blue: 'Azul', green: 'Verde', peach: 'Pêssego', pink: 'Rosa', teal: 'Turquesa', yellow: 'Amarelo', red: 'Vermelho', lavender: 'Lavanda', sky: 'Céu' };
   const WD_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -203,6 +204,7 @@
         return {
           id: str(n.id), name: str(n.name, 'Caderno').slice(0, 60) || 'Caderno', color: colorOk(n.color), courseId: n.courseId ? str(n.courseId) : null,
           paper: ['lines', 'grid', 'dots', 'blank'].includes(n.paper) ? n.paper : 'lines', pages: [...new Set(pages)],
+          cover: NB_STYLES[n.cover] ? n.cover : 'auto', glyph: [...str(n.glyph).trim()].slice(0, 3).join(''),
           last: clamp(Math.round(num(n.last)), 0, pages.length - 1), createdAt: num(n.createdAt, Date.now()), updatedAt: num(n.updatedAt, Date.now()),
         };
       }),
@@ -1393,6 +1395,32 @@
      ========================================================= */
   const PAGE_W = 1000, PAGE_H = 1414, EDGE = 80;
   const PAPERS = { lines: 'Pautado', grid: 'Quadriculado', dots: 'Pontilhado', blank: 'Liso' };
+  // Capas: cada estilo é desenhado só com CSS (sem imagens), na cor do caderno
+  const NB_AUTO = [
+    [/jap|nihon|日本/, 'ondas', 'あ'], [/ingl|english/, 'correio', 'Aa'], [/espanh|spanish|espanol/, 'geo', 'Ñ'],
+    [/mba|data|estat|preditiv/, 'noite', 'Σ'], [/python|codigo|program/, 'noite', '{ }'], [/livro|leitura|diario/, 'kraft', '✎'],
+  ];
+  function nbAuto(n) { const k = norm(n.name); return NB_AUTO.find(([re]) => re.test(k)); }
+  function nbStyle(n) {
+    if (n.cover && n.cover !== 'auto' && NB_STYLES[n.cover]) return n.cover;
+    const a = nbAuto(n); if (a) return a[1];
+    const keys = Object.keys(NB_STYLES).filter((k) => k !== 'auto');
+    let h = 0; for (const ch of String(n.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return keys[h % keys.length];
+  }
+  function nbGlyph(n) { if (n.glyph) return n.glyph; const a = nbAuto(n); return a ? a[2] : ([...String(n.name).trim()][0] || '✎').toUpperCase(); }
+  function nbCoverArt(n, style) {
+    const g = esc(nbGlyph(n));
+    const extra = {
+      ondas: '<span class="nb-sun"></span>',
+      correio: `<span class="nb-stamp"><span>${g}</span></span><span class="nb-postmark"></span>`,
+      noite: '<span class="nb-moon"></span>',
+      kraft: '<span class="nb-stitch"></span>',
+      geo: '<span class="nb-shape s1"></span><span class="nb-shape s2"></span><span class="nb-shape s3"></span>',
+      marmore: '<span class="nb-tapebind"></span>',
+    }[style] || '';
+    return `<span class="nb-art" aria-hidden="true"></span>${extra}${style === 'correio' ? '' : `<span class="nb-glyph" aria-hidden="true">${g}</span>`}<span class="nb-spine" aria-hidden="true"></span><span class="nb-elastic" aria-hidden="true"></span>`;
+  }
   const PEN_SIZES = [1.8, 3.2, 6];
   const HL_SIZES = [16, 26, 38];
   const ERASER_SIZES = [10, 20, 36];
@@ -1525,9 +1553,10 @@
       </header>
       ${list.length ? `<div class="shelf">${list.map((n) => {
         const c = n.courseId && courseById(n.courseId);
-        return `<a class="nb-cover" href="#/caderno/${encodeURIComponent(n.id)}" style="--nc:var(--c-${n.color})">
-          <span class="nb-band"></span>
-          <span class="nb-label"><b>${esc(n.name)}</b><small>${esc(c ? c.name : PAPERS[n.paper])}</small></span>
+        const st = nbStyle(n);
+        return `<a class="nb-cover nbs-${st}" href="#/caderno/${encodeURIComponent(n.id)}" style="--nc:var(--c-${n.color})" aria-label="Caderno de ${esc(n.name)}">
+          ${nbCoverArt(n, st)}
+          <span class="nb-label"><i class="nb-tape" aria-hidden="true"></i><b>${esc(n.name)}</b><small>${esc(c && norm(c.name) !== norm(n.name) ? c.name : PAPERS[n.paper])}</small></span>
           <span class="nb-meta">${plural(n.pages.length, 'folha', 'folhas')}</span>
         </a>`;
       }).join('')}
@@ -1855,7 +1884,7 @@
 
   function notebookForm(n) {
     const isNew = !n;
-    n = n || { name: '', color: COLORS[(S.notebooks.length + 3) % COLORS.length], courseId: '', paper: 'lines' };
+    n = n || { name: '', color: COLORS[(S.notebooks.length + 3) % COLORS.length], courseId: '', paper: 'lines', cover: 'auto', glyph: '' };
     openModal({
       title: isNew ? 'Novo caderno' : 'Ajustes do caderno',
       body: `
@@ -1864,10 +1893,13 @@
           <label class="field"><span>Curso (opcional)</span><select class="select" name="courseId"><option value="">Nenhum</option>${S.courses.map((c) => `<option value="${c.id}" ${n.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
           <label class="field"><span>Folha</span><select class="select" name="paper">${Object.entries(PAPERS).map(([k, l]) => `<option value="${k}" ${n.paper === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <div class="field full"><span>Cor da capa</span>${colorPicker(n.color)}</div>
+          <div class="field full"><span>Estilo da capa</span><div class="nb-styles">${Object.entries(NB_STYLES).map(([k, l]) => `<label class="nb-style-opt" title="${l}"><input type="radio" name="cover" value="${k}" ${(n.cover || 'auto') === k ? 'checked' : ''}><span class="nb-mini nbs-${k}">${k === 'auto' ? icon('spark') : '<span class="nb-art"></span>'}</span><small>${l}</small></label>`).join('')}</div></div>
+          <label class="field"><span>Símbolo da capa</span><input class="input" name="glyph" maxlength="3" value="${esc(n.glyph || '')}" placeholder="Automático (ex.: あ, Aa, Σ)"></label>
         </div>`,
       extra: isNew ? '' : `<button type="button" class="btn btn-danger" data-action="delete-notebook" data-id="${n.id}">${icon('trash')}Apagar caderno</button>`,
       onSubmit: (fd) => {
-        const data = { name: String(fd.get('name')).trim().slice(0, 60), courseId: fd.get('courseId') || null, paper: PAPERS[fd.get('paper')] ? String(fd.get('paper')) : 'lines', color: colorOk(fd.get('color')) };
+        const data = { name: String(fd.get('name')).trim().slice(0, 60), courseId: fd.get('courseId') || null, paper: PAPERS[fd.get('paper')] ? String(fd.get('paper')) : 'lines', color: colorOk(fd.get('color')),
+          cover: NB_STYLES[fd.get('cover')] ? String(fd.get('cover')) : 'auto', glyph: [...String(fd.get('glyph') || '').trim()].slice(0, 3).join('') };
         if (!data.name) return false;
         let newId = null;
         commit(() => {
