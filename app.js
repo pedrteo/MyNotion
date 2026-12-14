@@ -1956,8 +1956,8 @@
 
 
   /* ---------------- viagens ---------------- */
-  const TRIP_KEY = 'foco.viagem.saquarema.v2';
-  const TRIP_DEF = { km: 560, kml: 14, preco: 6.40, ped: 20, comPed: false, real: '' };
+  const TRIP_KEY = 'foco.viagem.saquarema.v3';
+  const TRIP_DEF = { km: 627, kml: 14, preco: 6.40, ped: 40, comPed: false, real: '' };
   function tripState() {
     try { return Object.assign({}, TRIP_DEF, JSON.parse(localStorage.getItem(TRIP_KEY) || '{}')); } catch (e) { return Object.assign({}, TRIP_DEF); }
   }
@@ -1999,7 +1999,7 @@
       </header>
       <div class="trip-calc">
         <div class="stats">
-          ${stat('Distância por trecho', '≈ 560<small>km</small>', 'pin', 'blue', '<div class="stat-label" style="margin-top:2px">≈ 1.120 km ida e volta</div>')}
+          ${stat('Distância por trecho', '627<small>km</small>', 'pin', 'blue', '<div class="stat-label" style="margin-top:2px">1.254 km ida e volta</div>')}
           ${stat('Litros por trecho', `<span data-out="litros"></span>`, 'fuel', 'peach')}
           ${stat('Gasolina ida + volta', `<span data-out="total"></span>`, 'car', 'lavender')}
           ${stat('Parte da tia', `<span data-out="tia"></span>`, 'spark', 'green', '<div class="stat-label" style="margin-top:2px" data-out="tia-nota"></div>')}
@@ -2011,7 +2011,7 @@
               ${num('km', 'Km por trecho', '1', 'SP → Saquarema')}
               ${num('kml', 'Consumo (km/l)', '0.1', 'Inmetro, estrada: 13,9')}
               ${num('preco', 'Gasolina (R$/L)', '0.01', 'ANP nov/2026: SP 6,35 · RJ 6,50')}
-              ${num('ped', 'Pedágios da volta (R$)', '0.5', 'estimativa, só a Dutra')}
+              ${num('ped', 'Pedágios da volta (R$)', '0.5', 'estimativa: Dutra + Via Lagos')}
             </div>
             <label style="display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:500"><input type="checkbox" data-trip="comPed" ${t.comPed ? 'checked' : ''}> Dividir os pedágios da volta também</label>
             <label class="field" style="margin-top:14px"><span>Quanto você gastou de verdade na volta (R$)</span><input class="input" type="text" inputmode="decimal" placeholder="Preencha no dia 27 para fechar a conta" data-trip="real" value="${esc(String(t.real))}"><small>Encha o tanque em Saquarema antes de sair, encha de novo em SP e some os abastecimentos.</small></label>
@@ -2025,12 +2025,12 @@
               ${row('Consumo bom, 16 km/l', '<span data-out="s16"></span>')}
             </section>
             <section class="card">
-              <div class="card-head"><h2>${icon('pin')}Roteiro</h2><span class="card-sub">~7h por trecho</span></div>
+              <div class="card-head"><h2>${icon('pin')}Roteiro</h2><span class="card-sub">8h51 por trecho (Google Maps)</span></div>
               ${row('Ida', 'qui, 24/12')}
               ${row('Volta, com a tia', 'dom, 27/12')}
-              ${row('Caminho', 'Dutra → Arco Metropolitano → Magé → Cachoeiras de Macacu → Saquarema')}
+              ${row('Caminho', 'Dutra → Arco Metropolitano → Magé → Itaboraí → Araruama → Saquarema')}
               ${row('Por que esse', 'Não passa pela cidade do Rio nem pela Ponte')}
-              ${row('Tanque do carro', '47 L, dá um trecho inteiro')}
+              ${row('Tanque do carro', '47 L: fica no limite, programe uma parada')}
             </section>
           </div>
         </div>
