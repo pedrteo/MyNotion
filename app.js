@@ -58,6 +58,9 @@
 
   /* ---------------- ícones ---------------- */
   const ICONS = {
+    chevronRight: '<path d="m9 6 6 6-6 6"/>',
+    chevronsLeft: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     home: '<path d="m3 10.5 9-7 9 7V20a1.5 1.5 0 0 1-1.5 1.5H15v-6.5H9v6.5H4.5A1.5 1.5 0 0 1 3 20z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
@@ -122,7 +125,7 @@
     const created = todayKey();
     return {
       version: 1,
-      settings: { name: 'Pedro', theme: 'dark', weeklyGoal: 300, calendarId: '' },
+      settings: { name: 'Pedro', theme: 'grafite', weeklyGoal: 300, calendarId: '' },
       habits: [
         { id: ids.estudo, name: 'Estudo', emoji: '📚', color: 'sky', link: 'study', days: all, archived: false, createdAt: created },
         { id: ids.leitura, name: 'Leitura', emoji: '📖', color: 'lavender', link: 'reading', days: all, archived: false, createdAt: created },
@@ -162,7 +165,9 @@
     const str = (v, def = '') => (typeof v === 'string' ? v : (v == null ? def : String(v)));
     const keyOr = (v) => isKey(v) ? v : '';
     const settings = { ...d.settings, ...(s.settings && typeof s.settings === 'object' ? s.settings : {}) };
-    if (!['dark', 'light', 'system'].includes(settings.theme)) settings.theme = 'dark';
+    if (settings.theme === 'dark') settings.theme = 'grafite';
+    else if (settings.theme === 'light') settings.theme = 'papel';
+    if (!['grafite', 'macchiato', 'carvao', 'claro', 'papel', 'system'].includes(settings.theme)) settings.theme = 'grafite';
     settings.weeklyGoal = clamp(num(settings.weeklyGoal, 300), 0, 10080);
     settings.name = str(settings.name, 'Pedro').slice(0, 40);
     settings.calendarId = str(settings.calendarId).trim().slice(0, 200);
@@ -362,12 +367,25 @@
 
   /* ---------------- tema ---------------- */
   const mql = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
-  function resolvedTheme() {
+  // Temas: cada um tem um modo (claro/escuro) e uma paleta própria.
+  const SKINS = {
+    grafite: { label: 'Grafite', note: 'escuro suave', mode: 'dark', bar: '#2A2B2F' },
+    macchiato: { label: 'Macchiato', note: 'Catppuccin', mode: 'dark', bar: '#1e2030' },
+    carvao: { label: 'Carvão', note: 'bem escuro', mode: 'dark', bar: '#0D0D0D' },
+    claro: { label: 'Claro', note: 'branco limpo', mode: 'light', bar: '#F7F7F5' },
+    papel: { label: 'Papel', note: 'off-white', mode: 'light', bar: '#EFECE6' },
+  };
+  function resolvedSkin() {
     const t = S.settings.theme;
-    if (t === 'system') return mql && mql.matches ? 'light' : 'dark';
-    return t === 'light' ? 'light' : 'dark';
+    if (SKINS[t]) return t;
+    return mql && mql.matches ? 'claro' : 'grafite';
   }
-  function applyTheme() { document.documentElement.setAttribute('data-theme', resolvedTheme()); }
+  function resolvedTheme() { return SKINS[resolvedSkin()].mode; }
+  function applyTheme() {
+    const k = resolvedSkin(), el = document.documentElement;
+    el.setAttribute('data-theme', SKINS[k].mode); el.setAttribute('data-skin', k);
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', SKINS[k].bar);
+  }
   if (mql) {
     const onScheme = () => { if (S.settings.theme === 'system') applyTheme(); };
     if (mql.addEventListener) mql.addEventListener('change', onScheme); else if (mql.addListener) mql.addListener(onScheme);
@@ -701,33 +719,27 @@
     const wpct = Math.round(pct(week, goal));
     const lpct = lessonsAll ? Math.round((lessonsDone / lessonsAll) * 100) : 0;
     const monthName = fmt(t, { month: 'long' });
-    const kpi = (n, label, value, sub, p, tone) => `<div class="kpi"><div class="kpi-top"><span class="kpi-n">${n}</span><span class="kpi-l">${esc(label)}</span></div>
-      <div class="kpi-v">${value}</div><div class="kpi-s">${sub}</div>${p === null ? '' : `<div class="progress${tone ? ` ${tone}` : ''}"><i style="width:${clamp(p, 0, 100)}%"></i></div>`}</div>`;
-    const tickerItems = [
-      `${lessonsDone} aulas concluídas`, `${fmtMin(hoursYear)} estudadas em ${year}`, `${booksAll} livros lidos`,
-      `${plural(activeN, 'curso em andamento', 'cursos em andamento')}`, `${booksYear}${bookGoal ? `/${fmtNum(bookGoal.target)}` : ''} livros em ${year}`,
-      `${plural(act, 'dia seguido', 'dias seguidos')}`, `${plural(S.notebooks.length, 'caderno', 'cadernos')}`, `${habPct}% dos hábitos em ${monthName}`,
-    ];
-    const ticker = tickerItems.map((x) => `<span>${esc(x)}</span><i>✦</i>`).join('');
+    const prop = (emo, label, value) => `<div class="prop"><span class="prop-k"><span class="prop-ico">${emo}</span>${esc(label)}</span><span class="prop-v">${value}</span></div>`;
+    const capFirst = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
     return `
-      <section class="ed-hero">
-        <div class="ed-meta mono"><span data-scramble>${esc(fmt(t, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).replace(/\./g, '').toUpperCase())}</span><span class="ed-sep"></span><span>EDIÇÃO Nº ${String(doy).padStart(3, '0')}</span><span class="ed-sep"></span><span class="ed-live"><i></i>AO VIVO</span></div>
-        <h1 class="ed-title" data-split>${greet}, <em>${esc(S.settings.name || 'você')}</em>.</h1>
-        <p class="ed-focus"><span class="mono">Foco atual —</span> ${esc(focusLine)}.<span class="caret" aria-hidden="true"></span></p>
-        <p class="ed-lead">${esc(lead)}</p>
-        <div class="head-actions">
-          <a class="btn btn-primary" href="#/foco">${icon('play')}Começar a estudar</a>
-          <button class="btn" data-action="new-task">${icon('plus')}Tarefa</button>
-          <a class="btn btn-ghost" href="#/caderno">${icon('notebook')}Caderno</a>
-        </div>
-        <div class="ed-kpis">
-          ${kpi('01', 'Foco da semana', `<b data-count="${Math.floor(week / 60)}">${Math.floor(week / 60)}</b><small>h</small><b>${pad(week % 60)}</b><small>min</small>`, goal ? `${wpct}% da meta de ${fmtMin(goal)}` : 'sem meta semanal', wpct, wpct >= 100 ? 'pos' : '')}
-          ${kpi('02', 'Status de estudos', `<b data-count="${lessonsDone}">${lessonsDone}</b><small>/${lessonsAll} aulas</small>`, `${plural(activeN, 'curso ativo', 'cursos ativos')} · ${lpct}% concluído`, lpct, '')}
-          ${kpi('03', `Resumo de ${monthName}`, `<b>${fmtMin(monthMin)}</b>`, `${plural(monthLessons, 'aula', 'aulas')} · hábitos ${habPct}%${finMonth !== null ? ` · gastos ${esc(brl(finMonth))}` : ''}`, habPct, habPct >= 80 ? 'pos' : '')}
-        </div>
-        <div class="ed-ticker" aria-hidden="true"><div class="ed-track">${ticker}${ticker}</div></div>
-      </section>
+      <header class="page-head home-head">
+        <div><h1>${greet}, ${esc(S.settings.name || 'você')}</h1></div>
+      </header>
+      <div class="props">
+        ${prop('📅', 'Hoje', esc(capFirst(fmt(t, { weekday: 'long', day: 'numeric', month: 'long' }))))}
+        ${prop('🎯', 'Foco atual', esc(focusLine))}
+        ${prop('⏱️', 'Semana', `<span class="pv-num">${fmtMin(week)}</span>${goal ? `<span class="pv-sub">de ${fmtMin(goal)} · ${wpct}%</span><span class="pv-bar${wpct >= 100 ? ' pos' : ''}"><i style="width:${clamp(wpct, 0, 100)}%"></i></span>` : ''}`)}
+        ${prop('🎓', 'Estudos', `<span class="pv-num">${lessonsDone}/${lessonsAll}</span><span class="pv-sub">aulas · ${plural(activeN, 'curso ativo', 'cursos ativos')} · ${lpct}%</span>`)}
+        ${prop('🗓️', capFirst(monthName), `<span class="pv-num">${fmtMin(monthMin)}</span><span class="pv-sub">${plural(monthLessons, 'aula', 'aulas')} · hábitos ${habPct}%${finMonth !== null ? ` · gastos ${esc(brl(finMonth))}` : ''}</span>`)}
+        ${prop('🔥', 'Sequência', `<span class="pv-num">${plural(act, 'dia', 'dias')}</span><span class="pv-sub">${plural(booksAll, 'livro lido', 'livros lidos')} · ${fmtMin(hoursYear)} em ${year}${bookGoal ? ` · ${booksYear}/${fmtNum(bookGoal.target)} livros no ano` : ''}</span>`)}
+      </div>
+      <div class="callout"><span class="callout-ico" aria-hidden="true">💡</span><div>${esc(lead)}</div></div>
+      <div class="block-btns">
+        <a class="btn btn-primary" href="#/foco">${icon('play')}Começar a estudar</a>
+        <button class="btn" data-action="new-task">${icon('plus')}Tarefa</button>
+        <a class="btn" href="#/caderno">${icon('notebook')}Abrir caderno</a>
+      </div>
 
       <div class="grid-2">
         <section class="card">
@@ -2627,7 +2639,7 @@
       setTimeout(() => { toast(ok ? 'Planilha conectada neste aparelho' : 'Link de conexão inválido', { error: !ok }); if (ok) finLoad(); }, 0);
     }
     const c = finCfg();
-    const head = (acts) => `<header class="page-head"><div><p class="eyebrow">Finanças</p><h1>Dinheiro</h1><p class="lead">Ao vivo da planilha ControleFinanceiro2026. Lance um gasto aqui ou mande no chat do Claude.</p></div><div class="head-actions">${acts}</div></header>`;
+    const head = (acts) => `<header class="page-head"><div><p class="eyebrow">Finanças</p><h1>Finanças</h1><p class="lead">Ao vivo da planilha ControleFinanceiro2026. Lance um gasto aqui ou mande no chat do Claude.</p></div><div class="head-actions">${acts}</div></header>`;
     if (!c) {
       return head('') + `<section class="card">${empty('lock', 'Conecte sua planilha', 'Os valores não ficam no site público. Abra o link de conexão que o Claude mandou no chat, ou cole o código aqui, uma vez em cada aparelho.', `<button class="btn btn-primary" data-action="fin-connect">${icon('plus')}Colar código</button>`, true)}</section>`;
     }
@@ -2706,28 +2718,86 @@
     <path class="lm-f" d="M15 27.5v-15h10.5M15 20h6.2" pathLength="100"/>
     <circle class="lm-halo" cx="26.2" cy="20" r="2.4"/><circle class="lm-dot" cx="26.2" cy="20" r="2.4"/></svg>`;
 
-  /* ---------------- render ---------------- */
-  function renderSidebar() {
-    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-    const link = ([r, l], i, sub) => `<a href="#/${r}" class="nav-item${sub ? ' sub' : ''}" data-route="${r}">${sub ? '' : `<span class="nav-n">0${i + 1}</span>`}<span>${l}</span>${r === 'foco' ? '<span class="nav-timer" id="nav-timer"></span>' : ''}</a>`;
-    $('#topbar').innerHTML = `
-      <div class="tb-row">
-        <a class="brand" href="#/hoje" aria-label="Foco, ir para a Visão Geral">${logoMark()}<span class="brand-word"><b>foco<i>.</i></b><small>hub pessoal</small></span></a>
-        <nav class="nav nav-main" aria-label="Principal">${NAV.map((n, i) => link(n, i)).join('')}<span class="nav-ink" aria-hidden="true"></span></nav>
-        <div class="tb-actions">
-          <span class="tb-clock mono" id="tb-clock" aria-hidden="true"></span>
-          <button class="icon-btn" data-action="palette" aria-label="Buscar (${mac ? '⌘' : 'Ctrl'} K)" title="Buscar · ${mac ? '⌘' : 'Ctrl'} K">${icon('search')}</button>
-          <button class="icon-btn theme-toggle" data-action="toggle-theme" aria-label="Alternar tema claro/escuro" title="Alternar tema">${icon('sun')}${icon('moon')}</button>
-          <button class="icon-btn" data-action="settings" aria-label="Ajustes" title="Ajustes">${icon('sliders')}</button>
-        </div>
-      </div>
-      <nav class="tb-index" aria-label="Seções">
-        <span class="tb-index-l mono">Índice</span>
-        ${NAV.map((n, i) => link(n, i, true).replace('nav-item sub', 'nav-item sub only-m')).join('')}
-        ${NAV2.map((n, i) => link(n, i, true)).join('')}
-      </nav>
-      <i class="tb-progress" id="tb-progress" aria-hidden="true"></i>`;
+  /* ---------------- barra lateral em páginas ---------------- */
+  const PAGE = {
+    hoje: ['🏠', 'Início'], estudos: ['🎓', 'Estudos'], caderno: ['📓', 'Cadernos'], livros: ['📚', 'Livros'], foco: ['⏱️', 'Foco'],
+    habitos: ['✅', 'Hábitos'], agenda: ['🗓️', 'Agenda'], tarefas: ['📋', 'Tarefas'], metas: ['🎯', 'Metas'],
+    financas: ['💰', 'Finanças'], viagens: ['🧳', 'Viagens'],
+  };
+  const SB_GROUPS = [['Estudos', ['estudos', 'caderno', 'livros', 'foco']], ['Rotina', ['habitos', 'agenda', 'tarefas', 'metas']], ['Vida', ['financas', 'viagens']]];
+  const jsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const jsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const SB = { open: jsGet('foco.sbOpen', { caderno: true }) || {}, collapsed: !!jsGet('foco.sbCollapsed', false) };
+
+  function sbKids(page) {
+    if (page === 'estudos') {
+      const act = S.courses.filter((c) => courseStatus(c) === 'andamento').sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
+      return (act.length ? act : S.courses).slice(0, 6).map((c) => ({ href: `#/estudos/${encodeURIComponent(c.id)}`, id: c.id, label: c.name, mark: `<i class="sb-dot" style="--cc:var(--c-${c.color})"></i>` }));
+    }
+    if (page === 'caderno') {
+      return S.notebooks.map((n) => ({ href: `#/caderno/${encodeURIComponent(n.id)}`, id: n.id, label: n.name, mark: `<i class="sb-glyph" style="--cc:var(--c-${n.color})">${esc(nbGlyph(n))}</i>` }));
+    }
+    return [];
   }
+
+  function renderSidebar() {
+    const side = $('#side'); if (!side) return;
+    const r = route();
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    const old = $('.sb-scroll', side); const keep = old ? old.scrollTop : 0;
+    const row = (p) => {
+      const [emo, label] = PAGE[p]; const kids = sbKids(p); const open = !!SB.open[p] && kids.length > 0;
+      const on = r.page === p, here = on && !r.id;
+      return `<div class="sb-node${open ? ' open' : ''}">
+        <div class="sb-line">
+          ${kids.length ? `<button class="sb-caret" data-action="sb-tog" data-k="${p}" aria-label="${open ? 'Recolher' : 'Abrir'} ${esc(label)}" aria-expanded="${open}">${icon('chevronRight')}</button>` : '<span class="sb-caret-sp"></span>'}
+          <a class="sb-row${here ? ' active' : on ? ' within' : ''}" href="#/${p}"${here ? ' aria-current="page"' : ''}><span class="sb-emo">${emo}</span><span class="sb-t">${esc(label)}</span>${p === 'foco' ? '<span class="nav-timer" id="nav-timer"></span>' : ''}</a>
+        </div>
+        ${open ? `<div class="sb-kids">${kids.map((k) => { const cur = on && r.id === k.id; return `<a class="sb-row sb-kid${cur ? ' active' : ''}" href="${k.href}"${cur ? ' aria-current="page"' : ''}>${k.mark}<span class="sb-t">${esc(k.label)}</span></a>`; }).join('')}</div>` : ''}
+      </div>`;
+    };
+    const cur = S.settings.theme;
+    const sw = (k, label) => `<button class="sw sw-${k}${cur === k ? ' on' : ''}" data-action="set-skin" data-skin="${k}" title="${label}" aria-label="Tema ${label}" aria-pressed="${cur === k}"><i></i></button>`;
+    side.innerHTML = `
+      <div class="sb-top">
+        <a class="sb-ws" href="#/hoje" aria-label="Ir para o Início">${logoMark()}<span class="sb-ws-name"><b>Foco de ${esc(S.settings.name || 'você')}</b><small>minha vida, em páginas</small></span></a>
+        <button class="sb-ico sb-hide" data-action="side-toggle" aria-label="Fechar barra lateral" title="Fechar barra lateral">${icon('chevronsLeft')}</button>
+      </div>
+      <div class="sb-scroll">
+        <div class="sb-quick">
+          <button class="sb-row" data-action="palette"><span class="sb-emo">${icon('search')}</span><span class="sb-t">Buscar</span><kbd>${mac ? '⌘' : 'Ctrl'} K</kbd></button>
+          <a class="sb-row${r.page === 'hoje' ? ' active' : ''}" href="#/hoje"${r.page === 'hoje' ? ' aria-current="page"' : ''}><span class="sb-emo">🏠</span><span class="sb-t">Início</span></a>
+          <button class="sb-row" data-action="settings"><span class="sb-emo">${icon('sliders')}</span><span class="sb-t">Ajustes</span></button>
+        </div>
+        ${SB_GROUPS.map(([g, ps]) => `<div class="sb-sec"><div class="sb-label">${g}</div>${ps.map(row).join('')}</div>`).join('')}
+      </div>
+      <div class="sb-foot">
+        <div class="sb-label">Tema</div>
+        <div class="sb-skins">${Object.entries(SKINS).map(([k, s]) => sw(k, s.label)).join('')}${sw('system', 'Igual ao sistema')}</div>
+      </div>`;
+    const sc = $('.sb-scroll', side); if (sc) sc.scrollTop = keep;
+  }
+
+  function renderCrumbs() {
+    const bar = $('#crumbbar'); if (!bar) return;
+    const r = route(); const [emo, label] = PAGE[r.page] || PAGE.hoje;
+    let sub = '';
+    if (r.id && r.page === 'estudos') { const c = S.courses.find((x) => x.id === r.id); if (c) sub = c.name; }
+    if (r.id && r.page === 'caderno') { const n = S.notebooks.find((x) => x.id === r.id); if (n) sub = n.name; }
+    bar.innerHTML = `
+      <button class="sb-ico cb-menu" data-action="side-toggle" aria-label="Abrir barra lateral" title="Abrir barra lateral">${icon('menu')}</button>
+      <nav class="crumbs" aria-label="Você está em">
+        <a href="#/hoje" class="crumb crumb-ws">${logoMark('xs')}<span>Foco de ${esc(S.settings.name || 'você')}</span></a>
+        ${r.page !== 'hoje' ? `<span class="crumb-sep">/</span><a href="#/${r.page}" class="crumb${sub ? '' : ' cur'}">${emo} ${esc(label)}</a>` : ''}
+        ${sub ? `<span class="crumb-sep">/</span><span class="crumb cur">${esc(sub)}</span>` : ''}
+      </nav>
+      <div class="cb-right">
+        <span class="cb-date">${esc(fmt(today(), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''))}</span>
+        <button class="sb-ico" data-action="palette" aria-label="Buscar" title="Buscar">${icon('search')}</button>
+        <button class="sb-ico" data-action="toggle-theme" aria-label="Alternar claro e escuro" title="Alternar claro e escuro">${icon(resolvedTheme() === 'dark' ? 'sun' : 'moon')}</button>
+      </div>`;
+  }
+
   function placeNavInk() {
     const ink = $('.nav-ink'); if (!ink) return;
     const a = $('.nav-main .nav-item.active');
@@ -2857,8 +2927,14 @@
     let html;
     try { html = VIEWS[r.page](r.id); }
     catch (e) { console.error(e); html = empty('x', 'Algo deu errado nesta tela', String(e && e.message || e), '', true); }
-    $('#main').innerHTML = `<div class="page page-${r.page}${WIDE.includes(r.page) ? ' wide' : ''}${changed ? ' enter' : ''}">${html}</div>`;
-    placeNavInk();
+    const meta = PAGE[r.page];
+    const cover = !r.id && meta ? `<div class="pg-cover cv-${r.page}" aria-hidden="true"></div>` : '';
+    const hr = new Date().getHours();
+    const emo = r.page === 'hoje' ? (hr >= 6 && hr < 18 ? '☀️' : '🌙') : meta && meta[0];
+    const pgIcon = !r.id && meta ? `<div class="pg-icon" aria-hidden="true">${emo}</div>` : '';
+    $('#main').innerHTML = `${cover}<div class="page page-${r.page}${WIDE.includes(r.page) ? ' wide' : ''}${changed ? ' enter' : ''}${cover ? ' has-cover' : ''}">${pgIcon}${html}</div>`;
+    document.body.classList.remove('side-open');
+    renderSidebar(); renderCrumbs();
     if (changed) fxEnter($('#main .page'));
     if (r.page === 'viagens') tripPaint();
     if (r.page === 'financas' && changed && finCfg() && FIN.data) setTimeout(() => finLoad(true), 0);
@@ -2884,7 +2960,7 @@
       nav.textContent = T.status === 'idle' ? '' : fmtClock(rem);
       nav.classList.toggle('paused', T.status === 'paused');
     }
-    document.title = T.status === 'running' ? `${fmtClock(rem)} · ${T.mode === 'focus' ? 'Foco' : 'Pausa'}` : 'Foco · estudos e hábitos';
+    document.title = T.status === 'running' ? `${fmtClock(rem)} · ${T.mode === 'focus' ? 'Foco' : 'Pausa'}` : 'Foco · minha vida';
     if (todayKey() !== lastDay) render(); // virou o dia com o app aberto
   }
 
@@ -3231,7 +3307,7 @@
         </div>
         <div class="settings-section">
           <h4>Tema</h4>
-          <div class="seg">${[['dark', 'Escuro · Macchiato', 'moon'], ['light', 'Claro', 'sun'], ['system', 'Igual ao sistema', 'sliders']].map(([k, l, i]) => `<label><input type="radio" name="theme" value="${k}" ${s.theme === k ? 'checked' : ''}><span>${icon(i)}${l}</span></label>`).join('')}</div>
+          <div class="skin-pick">${[...Object.entries(SKINS), ['system', { label: 'Sistema', note: 'segue o aparelho' }]].map(([k, sk]) => `<label class="skin-opt"><input type="radio" name="theme" value="${k}" ${s.theme === k ? 'checked' : ''}><span class="skin-prev sp-${k}"><i></i><b></b><b></b><b></b></span><span class="skin-l"><b>${sk.label}</b><small>${sk.note}</small></span></label>`).join('')}</div>
         </div>
         <div class="settings-section">
           <h4>Notificações</h4>
@@ -3258,13 +3334,13 @@
           <div class="settings-actions"><button type="button" class="btn btn-sm btn-danger" data-action="reset-all">${icon('trash')}Apagar todos os dados</button></div>
         </div>`,
       onOpen: (form) => {
-        $$('input[name=theme]', form).forEach((r) => r.addEventListener('change', () => { S.settings.theme = r.value; save(); applyTheme(); }));
+        $$('input[name=theme]', form).forEach((r) => r.addEventListener('change', () => { S.settings.theme = r.value; save(); applyTheme(); renderSidebar(); renderCrumbs(); }));
       },
       onSubmit: (fd) => {
         commit(() => {
           S.settings.name = String(fd.get('name') || '').trim().slice(0, 40);
           S.settings.weeklyGoal = clamp(Math.round(num(fd.get('weeklyGoal'), 5) * 60), 0, 10080);
-          const th = String(fd.get('theme') || 'dark'); S.settings.theme = ['dark', 'light', 'system'].includes(th) ? th : 'dark';
+          const th = String(fd.get('theme') || 'grafite'); S.settings.theme = SKINS[th] || th === 'system' ? th : 'grafite';
         });
         applyTheme();
         toast('Ajustes salvos');
@@ -3443,8 +3519,8 @@
   function closePalette() { paletteOpen = false; $('#palette-root').innerHTML = ''; }
 
   function toggleTheme() {
-    S.settings.theme = resolvedTheme() === 'dark' ? 'light' : 'dark';
-    save(); applyTheme();
+    S.settings.theme = resolvedTheme() === 'dark' ? 'claro' : 'grafite';
+    save(); applyTheme(); renderSidebar(); renderCrumbs();
     if ($('#nb-page')) mountNotebookRedraw();
   }
 
@@ -3453,6 +3529,19 @@
     palette: () => openPalette(),
     settings: () => settingsForm(),
     'toggle-theme': () => toggleTheme(),
+    'side-toggle': () => {
+      if (innerWidth <= 900) { document.body.classList.toggle('side-open'); return; }
+      SB.collapsed = !SB.collapsed; jsSet('foco.sbCollapsed', SB.collapsed);
+      document.documentElement.classList.toggle('side-collapsed', SB.collapsed);
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 280);
+    },
+    'side-close': () => document.body.classList.remove('side-open'),
+    'sb-tog': (el) => { const k = el.dataset.k; SB.open[k] = !SB.open[k]; jsSet('foco.sbOpen', SB.open); renderSidebar(); },
+    'set-skin': (el) => {
+      S.settings.theme = el.dataset.skin; save(); applyTheme(); renderSidebar(); renderCrumbs();
+      if ($('#nb-page')) mountNotebookRedraw();
+      toast(`Tema ${el.dataset.skin === 'system' ? 'igual ao sistema' : SKINS[el.dataset.skin].label}`, { ms: 1600 });
+    },
     'fin-connect': () => finConnectForm(),
     'fin-refresh': () => finLoad(),
     'fin-new': () => (finCfg() ? finForm() : finConnectForm()),
@@ -3793,7 +3882,7 @@
 
   /* ---------------- início ---------------- */
   applyTheme();
-  renderSidebar(); tickClock();
+  document.documentElement.classList.toggle('side-collapsed', SB.collapsed);
   try { if (!localStorage.getItem(STORE_KEY)) save(); } catch (e) {}
   if (window.FOCO_NOTION && S.settings.notionImport !== String(window.FOCO_NOTION.version || 'sim')) {
     try {

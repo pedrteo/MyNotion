@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Foco · hub pessoal</title>
+  <title>Foco · minha vida</title>
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#0D0D0D">
+  <meta name="theme-color" content="#2A2B2F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,29 +14,35 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap">
   <script>
-    // Aplica o tema antes de pintar a tela, para não piscar.
+    // Aplica o tema e a barra lateral antes de pintar a tela, para não piscar.
     (function () {
-      var t = 'dark';
+      var t = 'grafite', h = document.documentElement;
       try {
         var s = JSON.parse(localStorage.getItem('foco.v1') || '{}');
-        t = (s.settings && s.settings.theme) || 'dark';
+        t = (s.settings && s.settings.theme) || 'grafite';
+        if (localStorage.getItem('foco.sbCollapsed') === 'true') h.classList.add('side-collapsed');
       } catch (e) {}
-      if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      if (t !== 'light' && t !== 'dark') t = 'dark';
-      document.documentElement.setAttribute('data-theme', t);
+      if (t === 'dark') t = 'grafite'; else if (t === 'light') t = 'papel';
+      var mode = { grafite: 'dark', macchiato: 'dark', carvao: 'dark', claro: 'light', papel: 'light' };
+      if (!mode[t]) t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'grafite';
+      h.setAttribute('data-theme', mode[t]);
+      h.setAttribute('data-skin', t);
     })();
   </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app">
-    <header class="topbar" id="topbar" aria-label="Navegação"></header>
-    <main class="main" id="main" tabindex="-1"></main>
+    <aside class="side" id="side" aria-label="Páginas"></aside>
+    <div class="side-scrim" data-action="side-close" aria-hidden="true"></div>
+    <div class="col">
+      <header class="crumbbar" id="crumbbar"></header>
+      <main class="main" id="main" tabindex="-1"></main>
+    </div>
   </div>
   <dialog id="modal" class="modal" aria-modal="true"></dialog>
   <div id="palette-root"></div>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-  <div class="grain" aria-hidden="true"></div>
   <script src="notion-data.js"></script>
   <script src="notion-notas.js"></script>
   <script src="app.js"></script>
