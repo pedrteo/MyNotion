@@ -102,6 +102,8 @@
     image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
     car: '<path d="M5 17h14M3.5 17v-4.2a2 2 0 0 1 .4-1.2L6.5 8a2 2 0 0 1 1.6-.8h7.8a2 2 0 0 1 1.6.8l2.6 3.6a2 2 0 0 1 .4 1.2V17"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M3.5 12.5h17"/>',
     fuel: '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10"/><path d="M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+    wallet: '<path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4h-12A2.5 2.5 0 0 0 3 6.5v11A2.5 2.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/><path d="M3 6.5A2.5 2.5 0 0 0 5.5 9h13A1.5 1.5 0 0 1 20 10.5V15h-4a2 2 0 0 1 0-4h4"/>',
+    lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   };
   const icon = (name, size) => `<svg class="icon i-${name}" ${size ? `style="font-size:${size}px"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -2037,8 +2039,171 @@
       </div>`;
   }
 
-  const VIEWS = { caderno: vCaderno, hoje: vHoje, agenda: vAgenda, habitos: vHabitos, estudos: vEstudos, foco: vFoco, livros: vLivros, metas: vMetas, tarefas: vTarefas, viagens: vViagens };
-  const NAV = [['hoje', 'Hoje', 'home'], ['agenda', 'Agenda', 'calendar'], ['habitos', 'Hábitos', 'checkCircle'], ['estudos', 'Estudos', 'cap'], ['caderno', 'Caderno', 'notebook'], ['foco', 'Foco', 'timer'], ['livros', 'Livros', 'book'], ['tarefas', 'Tarefas', 'kanban'], ['viagens', 'Viagens', 'car']];
+  /* ---------------- finanças (ao vivo da planilha) ----------------
+     Nada de valores fica no código do site: a tela lê a planilha pelo
+     App da Web do Google (Apps Script) com um token guardado só neste aparelho. */
+  const FIN_CFG = 'foco.financas.cfg';
+  const FIN_CACHE = 'foco.financas.cache';
+  const FIN_PAGTOS = ['Crédito Nubank', 'Crédito Santander', 'Crédito Mercado Pago', 'Débito', 'Pix', 'Dinheiro'];
+  const FIN_CATS = ['Alimentação', 'Mercado', 'Transporte', 'Carro', 'Casa', 'Saúde', 'Estudos', 'Lazer', 'Compras', 'Contas', 'Outros'];
+  const FIN = { data: null, loading: false, erro: '', mes: '', aba: 0, timer: null };
+  const finCfg = () => { try { const c = JSON.parse(localStorage.getItem(FIN_CFG) || 'null'); return c && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(c.url) && c.token ? c : null; } catch (e) { return null; } };
+  try { FIN.data = JSON.parse(localStorage.getItem(FIN_CACHE) || 'null'); } catch (e) { FIN.data = null; }
+  const finMes = (k) => String(k || '').slice(0, 7);
+  const finMesNome = (m, longo) => { const [y, mo] = m.split('-').map(Number); return cap(fmt(new Date(y, mo - 1, 1), longo ? { month: 'long', year: 'numeric' } : { month: 'short' }).replace('.', '')) + (longo ? '' : `/${String(y).slice(2)}`); };
+  function finConectar(codigo) {
+    try {
+      const raw = String(codigo || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+      const c = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(c.url) || !c.token) throw new Error('código');
+      localStorage.setItem(FIN_CFG, JSON.stringify({ url: c.url, token: String(c.token) }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function finRedraw() { if (route().page === 'financas') render(); }
+  async function finLoad(silent) {
+    const c = finCfg(); if (!c || FIN.loading) return;
+    FIN.loading = true; FIN.erro = ''; if (!silent) finRedraw();
+    try {
+      const r = await fetch(`${c.url}?token=${encodeURIComponent(c.token)}&t=${Date.now()}`);
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.erro === 'token' ? 'O código de conexão não confere.' : 'A planilha respondeu com erro.');
+      FIN.data = d; localStorage.setItem(FIN_CACHE, JSON.stringify(d));
+    } catch (e) { FIN.erro = e && e.message && !/fetch|JSON/i.test(e.message) ? e.message : 'Sem conexão com a planilha agora.'; }
+    FIN.loading = false; finRedraw();
+  }
+  async function finPost(body) {
+    const c = finCfg(); if (!c) return null;
+    const r = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: c.token, ...body }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.erro || 'erro');
+    FIN.data = d; localStorage.setItem(FIN_CACHE, JSON.stringify(d));
+    return d;
+  }
+  // mantém ao vivo: a cada 60 s com a tela aberta e ao voltar para o app
+  setInterval(() => { if (route().page === 'financas' && !document.hidden && !modal.open) finLoad(true); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && route().page === 'financas') finLoad(true); });
+
+  function finForm() {
+    openModal({
+      title: 'Lançar gasto',
+      body: `<div class="form-grid">
+        <label class="field full"><span>O que foi</span><input class="input" name="descricao" required maxlength="200" placeholder="Mercado, gasolina, Ifood…"></label>
+        <label class="field"><span>Valor (R$)</span><input class="input" name="valor" required inputmode="decimal" placeholder="0,00"></label>
+        <label class="field"><span>Data</span><input class="input" type="date" name="data" value="${todayKey()}" required></label>
+        <label class="field"><span>Pagamento</span><select class="select" name="pagamento">${FIN_PAGTOS.map((p) => `<option>${p}</option>`).join('')}</select></label>
+        <label class="field"><span>Categoria</span><select class="select" name="categoria">${FIN_CATS.map((p) => `<option>${p}</option>`).join('')}</select></label>
+        <label class="field"><span>Parcelas</span><input class="input" name="parcelas" inputmode="numeric" placeholder="à vista"></label>
+        <label class="field"><span>Obs</span><input class="input" name="obs" maxlength="300"></label>
+      </div><p class="lead" style="margin:12px 0 0;font-size:13px">Vai direto para a aba Lançamentos da planilha.</p>`,
+      submit: 'Lançar',
+      onSubmit: (fd) => {
+        const valor = num(String(fd.get('valor')).replace(/\./g, '').replace('R$', '').trim(), 0);
+        if (!(valor > 0)) { toast('Digite um valor válido', { error: true }); return false; }
+        const l = { descricao: String(fd.get('descricao')).trim(), valor, data: String(fd.get('data')), pagamento: String(fd.get('pagamento')), categoria: String(fd.get('categoria')), parcelas: String(fd.get('parcelas') || '').trim(), obs: String(fd.get('obs') || '').trim() };
+        toast('Lançando na planilha…');
+        finPost({ acao: 'lancar', lancamento: l }).then(() => { toast(`${l.descricao}: ${brl(valor)} lançado`); finRedraw(); })
+          .catch(() => toast('Não consegui lançar. Tente de novo.', { error: true }));
+      },
+    });
+  }
+  function finConnectForm() {
+    openModal({
+      title: 'Conectar a planilha',
+      body: `<label class="field full"><span>Código de conexão</span><textarea class="input" name="codigo" rows="3" required placeholder="Cole aqui o código que o Claude mandou no chat"></textarea><small>Fica salvo só neste aparelho. O site público não guarda nenhum valor.</small></label>`,
+      submit: 'Conectar',
+      onSubmit: (fd) => {
+        if (!finConectar(fd.get('codigo'))) { toast('Código inválido', { error: true }); return false; }
+        toast('Planilha conectada'); finLoad();
+      },
+    });
+  }
+
+  function finTabela(linhas) {
+    let html = '', head = null;
+    const fecha = () => { if (head) { html += '</tbody></table></div>'; head = null; } };
+    linhas.forEach((r) => {
+      const cells = r.filter((x) => x !== '');
+      if (!cells.length) { fecha(); return; }
+      if (cells.length === 1) { fecha(); html += `<h3 class="fin-sec">${esc(cells[0])}</h3>`; return; }
+      if (!head) { head = r; html += `<div class="fin-table-wrap"><table class="fin-table"><thead><tr>${r.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>`; return; }
+      html += `<tr>${head.map((_, i) => { const v = r[i] || ''; const st = /^(done|pago|✅)$/i.test(v) ? 'green' : /^(backlog|pendente)$/i.test(v) ? 'peach' : ''; return `<td>${st ? chip(v, st) : esc(v)}</td>`; }).join('')}</tr>`;
+    });
+    fecha();
+    return html || empty('list', 'Aba vazia', 'Nada nesta aba ainda.');
+  }
+
+  function vFinancas(id) {
+    if (id && id.startsWith('c/')) {
+      const ok = finConectar(id.slice(2));
+      history.replaceState(null, '', '#/financas');
+      setTimeout(() => { toast(ok ? 'Planilha conectada neste aparelho' : 'Link de conexão inválido', { error: !ok }); if (ok) finLoad(); }, 0);
+    }
+    const c = finCfg();
+    const head = (acts) => `<header class="page-head"><div><p class="eyebrow">Finanças</p><h1>Dinheiro</h1><p class="lead">Ao vivo da planilha ControleFinanceiro2026. Lance um gasto aqui ou mande no chat do Claude.</p></div><div class="head-actions">${acts}</div></header>`;
+    if (!c) {
+      return head('') + `<section class="card">${empty('lock', 'Conecte sua planilha', 'Os valores não ficam no site público. Abra o link de conexão que o Claude mandou no chat, ou cole o código aqui, uma vez em cada aparelho.', `<button class="btn btn-primary" data-action="fin-connect">${icon('plus')}Colar código</button>`, true)}</section>`;
+    }
+    if (!FIN.data) {
+      if (!FIN.loading && !FIN.erro) setTimeout(() => finLoad(), 0);
+      return head('') + `<section class="card">${FIN.erro ? empty('x', 'Não consegui ler a planilha', FIN.erro, `<button class="btn" data-action="fin-refresh">Tentar de novo</button>`, true) : empty('restore', 'Lendo a planilha…', 'Só um instante.', '', true)}</section>`;
+    }
+    const d = FIN.data, hoje = todayKey(), mesHoje = finMes(hoje);
+    const meses = [...new Set([...d.despesas.map((x) => finMes(x.data)), ...d.lancamentos.map((x) => finMes(x.data)), mesHoje])].sort();
+    const mes = FIN.mes && meses.includes(FIN.mes) ? FIN.mes : mesHoje;
+    const contas = d.despesas.filter((x) => finMes(x.data) === mes);
+    const lanc = d.lancamentos.filter((x) => finMes(x.data) === mes).sort((a, b) => b.data.localeCompare(a.data) || b.linha - a.linha);
+    const soma = (a) => a.reduce((s, x) => s + (+x.valor || 0), 0);
+    const pend = contas.filter((x) => !x.pago);
+    const ult12 = meses.filter((m) => m <= mesHoje).slice(-12);
+    const totM = ult12.map((m) => soma(d.despesas.filter((x) => finMes(x.data) === m)) + soma(d.lancamentos.filter((x) => finMes(x.data) === m)));
+    const max = Math.max(1, ...totM);
+    const porCat = {};
+    lanc.forEach((x) => { const k = x.categoria || 'Outros'; porCat[k] = (porCat[k] || 0) + x.valor; });
+    const porPag = {};
+    lanc.forEach((x) => { const k = x.pagamento || '—'; porPag[k] = (porPag[k] || 0) + x.valor; });
+    const atual = d.atualizado ? fmt(new Date(d.atualizado), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const linha = (a, b, sub) => `<div class="fin-row"><div class="grow"><div class="list-title">${a}</div>${sub ? `<div class="list-sub">${sub}</div>` : ''}</div><strong>${b}</strong></div>`;
+    const abas = d.abas || [];
+    const aba = abas[FIN.aba] || abas[0];
+    const iMes = meses.indexOf(mes);
+    return `<div class="fin-page">` + head(`<span class="card-sub">${FIN.loading ? 'atualizando…' : FIN.erro ? esc(FIN.erro) : `lido às ${esc(atual)}`}</span><button class="btn" data-action="fin-refresh" ${FIN.loading ? 'disabled' : ''}>${icon('restore')}Atualizar</button><button class="btn btn-primary" data-action="fin-new">${icon('plus')}Lançar gasto</button>`) + `
+      <div class="toolbar"><div class="tabs">
+        <button class="tab" data-action="fin-mes" data-m="${esc(meses[iMes - 1] || '')}" ${iMes <= 0 ? 'disabled' : ''} aria-label="Mês anterior">${icon('left')}</button>
+        <button class="tab active">${esc(finMesNome(mes, true))}</button>
+        <button class="tab" data-action="fin-mes" data-m="${esc(meses[iMes + 1] || '')}" ${iMes >= meses.length - 1 ? 'disabled' : ''} aria-label="Próximo mês">${icon('right')}</button>
+        ${mes !== mesHoje ? `<button class="tab" data-action="fin-mes" data-m="${mesHoje}">Este mês</button>` : ''}
+      </div></div>
+      <div class="stats">
+        ${stat('Contas do mês', brl(soma(contas)), 'file', 'blue', `<div class="stat-label" style="margin-top:2px">${plural(contas.length, 'conta', 'contas')} na aba Despesas</div>`)}
+        ${stat('Gastos lançados', brl(soma(lanc)), 'zap', 'peach', `<div class="stat-label" style="margin-top:2px">${plural(lanc.length, 'lançamento', 'lançamentos')}</div>`)}
+        ${stat('Falta pagar', brl(soma(pend)), 'clock', pend.length ? 'red' : 'green', `<div class="stat-label" style="margin-top:2px">${pend.length ? plural(pend.length, 'conta sem ✅', 'contas sem ✅') : 'tudo pago'}</div>`)}
+      </div>
+      <section class="card">
+        <div class="card-head"><h2>${icon('calendar')}Últimos 12 meses</h2><span class="card-sub">contas + lançamentos</span></div>
+        <div class="fin-bars">${ult12.map((m, i) => `<button class="fin-bar ${m === mes ? 'on' : ''}" data-action="fin-mes" data-m="${m}" title="${esc(finMesNome(m, true))}: ${esc(brl(totM[i]))}"><span class="fin-bar-v">${esc(Math.round(totM[i] / 100) / 10)}k</span><i style="height:${Math.max(3, totM[i] / max * 100)}%"></i><span class="fin-bar-l">${esc(finMesNome(m))}</span></button>`).join('')}</div>
+      </section>
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head"><h2>${icon('zap')}Lançamentos</h2><span class="card-sub">aba Lançamentos</span></div>
+          ${lanc.length ? lanc.map((x) => linha(esc(x.desc), brl(x.valor), `${esc(fmtKey(x.data))} · ${esc(x.pagamento || '—')}${x.categoria ? ` · ${esc(x.categoria)}` : ''}${x.parcelas ? ` · ${esc(x.parcelas)}x` : ''}`)).join('') : empty('zap', 'Nada lançado neste mês', 'Use "Lançar gasto" ou mande no chat: "gastei 50 no Nubank no mercado".')}
+          ${Object.keys(porCat).length ? `<div class="fin-split">${Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div><div class="goal-mini-top"><span>${esc(k)}</span><span>${esc(brl(v))}</span></div>${bar(v / soma(lanc) * 100)}</div>`).join('')}</div>` : ''}
+          ${Object.keys(porPag).length > 1 ? `<div class="fin-chips">${Object.entries(porPag).map(([k, v]) => chip(`${k}: ${brl(v)}`, 'lavender')).join('')}</div>` : ''}
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>${icon('file')}Contas do mês</h2><span class="card-sub">aba Despesas</span></div>
+          ${contas.length ? contas.map((x) => linha(`${x.pago ? '' : `<span class="dot" style="--cc:var(--c-red)"></span> `}${esc(x.desc)}`, brl(x.valor), [x.pago ? 'pago ✅' : 'a pagar', x.parcelas ? `${esc(x.parcelas)} parcelas restantes` : ''].filter(Boolean).join(' · '))).join('') : empty('file', 'Sem contas neste mês', 'A aba Despesas não tem linhas para este mês.')}
+        </section>
+      </div>
+      ${abas.length ? `<section class="card">
+        <div class="card-head"><h2>${icon('archive')}Outras abas</h2><span class="card-sub">obras e carros</span></div>
+        <div class="toolbar" style="margin:0 0 12px"><div class="tabs">${abas.map((a, i) => `<button class="tab ${a === aba ? 'active' : ''}" data-action="fin-aba" data-i="${i}">${esc(a.nome)}</button>`).join('')}</div></div>
+        ${finTabela(aba.linhas)}
+      </section>` : ''}</div>`;
+  }
+
+  const VIEWS = { caderno: vCaderno, hoje: vHoje, agenda: vAgenda, habitos: vHabitos, estudos: vEstudos, foco: vFoco, livros: vLivros, metas: vMetas, tarefas: vTarefas, viagens: vViagens, financas: vFinancas };
+  const NAV = [['hoje', 'Hoje', 'home'], ['agenda', 'Agenda', 'calendar'], ['habitos', 'Hábitos', 'checkCircle'], ['estudos', 'Estudos', 'cap'], ['caderno', 'Caderno', 'notebook'], ['foco', 'Foco', 'timer'], ['livros', 'Livros', 'book'], ['tarefas', 'Tarefas', 'kanban'], ['viagens', 'Viagens', 'car'], ['financas', 'Finanças', 'wallet']];
   const ROUTES = [...NAV, ['metas', 'Metas', 'target']];
 
   /* ---------------- render ---------------- */
@@ -2080,6 +2245,7 @@
     catch (e) { console.error(e); html = empty('x', 'Algo deu errado nesta tela', String(e && e.message || e), '', true); }
     $('#main').innerHTML = `<div class="page${changed ? ' enter' : ''}">${html}</div>`;
     if (r.page === 'viagens') tripPaint();
+    if (r.page === 'financas' && changed && finCfg() && FIN.data) setTimeout(() => finLoad(true), 0);
     if (changed) { ui.lastRoute = key; window.scrollTo(0, 0); }
     if (r.page === 'caderno' && r.id && notebookById(r.id)) mountNotebook();
     const focusId = ui.refocus || activeId;
@@ -2671,6 +2837,11 @@
     palette: () => openPalette(),
     settings: () => settingsForm(),
     'toggle-theme': () => toggleTheme(),
+    'fin-connect': () => finConnectForm(),
+    'fin-refresh': () => finLoad(),
+    'fin-new': () => (finCfg() ? finForm() : finConnectForm()),
+    'fin-mes': (el) => { if (el.dataset.m) { FIN.mes = el.dataset.m; render(); } },
+    'fin-aba': (el) => { FIN.aba = Number(el.dataset.i) || 0; render(); },
     'toggle-habit': (el) => {
       const id = el.dataset.id, k = el.dataset.date;
       if (!isKey(k) || k > todayKey()) return;

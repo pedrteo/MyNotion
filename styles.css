@@ -1241,3 +1241,30 @@ body.nb-focus::before, body.nb-focus::after { display: none; }
 .md-view hr { border: 0; border-top: 1px solid var(--line, rgba(127,127,127,.25)); margin: 1em 0; }
 .md-view img { max-width: 100%; border-radius: 10px; margin: .5em 0; display: block; }
 .md-view a { color: var(--accent); }
+
+/* ---------- finanças ---------- */
+.fin-bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; align-items: end; height: 190px; }
+.fin-bar { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; min-width: 0; }
+.fin-bar i { display: block; width: 100%; max-width: 38px; border-radius: 8px 8px 3px 3px; background: color-mix(in srgb, var(--accent) 35%, transparent); transition: background .2s, transform .2s; }
+.fin-bar:hover i { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+.fin-bar.on i { background: var(--accent); }
+.fin-bar-v { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fin-bar-l { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.fin-bar.on .fin-bar-l, .fin-bar.on .fin-bar-v { color: var(--text); font-weight: 600; }
+.fin-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.fin-row:last-of-type { border-bottom: 0; }
+.fin-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fin-row .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cc); vertical-align: middle; }
+.fin-split { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); }
+.fin-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.fin-sec { font-size: 14px; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.fin-sec:first-child { margin-top: 0; }
+.fin-table-wrap { overflow-x: auto; margin-bottom: 8px; }
+.fin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.fin-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.fin-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.fin-table td:nth-child(2) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-table td:last-child { color: var(--muted); max-width: 420px; }
+.page-head .head-actions .card-sub { align-self: center; }
+.fin-row .grow { flex: 1; min-width: 0; }
+.fin-page > * + * { margin-top: 18px; }
