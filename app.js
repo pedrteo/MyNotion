@@ -105,6 +105,11 @@
     wallet: '<path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4h-12A2.5 2.5 0 0 0 3 6.5v11A2.5 2.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/><path d="M3 6.5A2.5 2.5 0 0 0 5.5 9h13A1.5 1.5 0 0 1 20 10.5V15h-4a2 2 0 0 1 0-4h4"/>',
     lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    minus: '<path d="M5 12h14"/>',
+    bookOpen: '<path d="M2.5 5.5c3-1.3 6.2-1.3 9.5.8 3.3-2.1 6.5-2.1 9.5-.8v13c-3-1.3-6.2-1.3-9.5.8-3.3-2.1-6.5-2.1-9.5-.8z"/><path d="M12 6.3v13"/>',
+    page: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    note: '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   };
   const icon = (name, size) => `<svg class="icon i-${name}" ${size ? `style="font-size:${size}px"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -117,7 +122,7 @@
     const created = todayKey();
     return {
       version: 1,
-      settings: { name: 'Pedro', theme: 'dark', weeklyGoal: 300, calendarId: 'pedrobuenoteodoro@gmail.com' },
+      settings: { name: 'Pedro', theme: 'dark', weeklyGoal: 300, calendarId: '' },
       habits: [
         { id: ids.estudo, name: 'Estudo', emoji: '📚', color: 'sky', link: 'study', days: all, archived: false, createdAt: created },
         { id: ids.leitura, name: 'Leitura', emoji: '📖', color: 'lavender', link: 'reading', days: all, archived: false, createdAt: created },
@@ -353,7 +358,7 @@
     return r;
   }
 
-  const ui = { habitWeek: 0, hmHabit: '', hmYear: '', bookFilter: 'todos', goalYear: null, lastRoute: '', refocus: null, focusCourse: null };
+  const ui = { habitWeek: 0, hmHabit: '', hmYear: '', bookFilter: 'todos', goalYear: null, lastRoute: '', refocus: null, focusCourse: null, estCat: '', estView: (() => { try { return localStorage.getItem('foco.estView') || 'indice'; } catch (e) { return 'indice'; } })() };
 
   /* ---------------- tema ---------------- */
   const mql = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
@@ -671,31 +676,57 @@
     const hoursYear = S.sessions.filter((x) => x.date.startsWith(ys)).reduce((a, x) => a + x.minutes, 0);
     const booksAll = S.books.filter((b) => b.status === 'lido').length;
     const pct = (a, b) => b ? clamp((a / b) * 100, 0, 100) : 0;
-    const tile = (label, value, sub, p, color) => `<div class="hero-tile" style="--tc:var(--c-${color})">${ring(p, { size: 64, stroke: 6, color: `var(--c-${color})`, label: `${Math.round(p)}%` })}<div><div class="ht-value">${value}</div><div class="ht-label">${esc(label)}</div>${sub ? `<div class="ht-sub">${sub}</div>` : ''}</div></div>`;
+    const lessonsAll = S.courses.reduce((a, c) => a + c.lessons.length, 0);
+    const activeN = S.courses.filter((c) => courseStatus(c) === 'andamento').length;
+    const mk = k.slice(0, 7);
+    const monthMin = S.sessions.filter((x) => x.date.startsWith(mk)).reduce((a, x) => a + x.minutes, 0);
+    const monthLessons = S.courses.reduce((a, c) => a + c.lessons.filter((l) => l.done && (l.doneAt || '').startsWith(mk)).length, 0);
+    let habSched = 0, habDone = 0;
+    for (let d = new Date(t.getFullYear(), t.getMonth(), 1); d <= t; d = addDays(d, 1)) {
+      const dk = dkey(d);
+      hs.forEach((h) => { if (isScheduled(h, d) && (!h.createdAt || h.createdAt <= dk)) { habSched++; if (isDone(h.id, dk)) habDone++; } });
+    }
+    const habPct = habSched ? Math.round((habDone / habSched) * 100) : 0;
+    let finMonth = null;
+    try {
+      if (typeof FIN !== 'undefined' && FIN.data && finCfg()) {
+        const sum = (a) => a.filter((x) => String(x.data).slice(0, 7) === mk).reduce((q, x) => q + (+x.valor || 0), 0);
+        finMonth = sum(FIN.data.despesas || []) + sum(FIN.data.lancamentos || []);
+      }
+    } catch (e) { finMonth = null; }
+    const focusNames = active.slice(0, 3).map((c) => c.name);
+    const joinPt = (arr) => arr.length <= 1 ? arr.join('') : `${arr.slice(0, -1).join(', ')} e ${arr[arr.length - 1]}`;
+    const focusLine = joinPt([...focusNames, 'organização financeira']);
+    const doy = Math.floor((t - new Date(t.getFullYear(), 0, 0)) / 86400000);
+    const wpct = Math.round(pct(week, goal));
+    const lpct = lessonsAll ? Math.round((lessonsDone / lessonsAll) * 100) : 0;
+    const monthName = fmt(t, { month: 'long' });
+    const kpi = (n, label, value, sub, p, tone) => `<div class="kpi"><div class="kpi-top"><span class="kpi-n">${n}</span><span class="kpi-l">${esc(label)}</span></div>
+      <div class="kpi-v">${value}</div><div class="kpi-s">${sub}</div>${p === null ? '' : `<div class="progress${tone ? ` ${tone}` : ''}"><i style="width:${clamp(p, 0, 100)}%"></i></div>`}</div>`;
+    const tickerItems = [
+      `${lessonsDone} aulas concluídas`, `${fmtMin(hoursYear)} estudadas em ${year}`, `${booksAll} livros lidos`,
+      `${plural(activeN, 'curso em andamento', 'cursos em andamento')}`, `${booksYear}${bookGoal ? `/${fmtNum(bookGoal.target)}` : ''} livros em ${year}`,
+      `${plural(act, 'dia seguido', 'dias seguidos')}`, `${plural(S.notebooks.length, 'caderno', 'cadernos')}`, `${habPct}% dos hábitos em ${monthName}`,
+    ];
+    const ticker = tickerItems.map((x) => `<span>${esc(x)}</span><i>✦</i>`).join('');
 
     return `
-      <section class="hero">
-        <div class="hero-main">
-          <p class="eyebrow">${esc(cap(fmt(t, { weekday: 'long', day: 'numeric', month: 'long' })))}</p>
-          <h1 class="hero-title">${greet}, <span class="grad">${esc(S.settings.name || 'você')}</span></h1>
-          <p class="lead">${esc(lead)}</p>
-          <div class="head-actions">
-            <a class="btn btn-primary" href="#/foco">${icon('play')}Começar a estudar</a>
-            <button class="btn btn-glass" data-action="new-task">${icon('plus')}Tarefa</button>
-          </div>
+      <section class="ed-hero">
+        <div class="ed-meta mono"><span data-scramble>${esc(fmt(t, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).replace(/\./g, '').toUpperCase())}</span><span class="ed-sep"></span><span>EDIÇÃO Nº ${String(doy).padStart(3, '0')}</span><span class="ed-sep"></span><span class="ed-live"><i></i>AO VIVO</span></div>
+        <h1 class="ed-title" data-split>${greet}, <em>${esc(S.settings.name || 'você')}</em>.</h1>
+        <p class="ed-focus"><span class="mono">Foco atual —</span> ${esc(focusLine)}.<span class="caret" aria-hidden="true"></span></p>
+        <p class="ed-lead">${esc(lead)}</p>
+        <div class="head-actions">
+          <a class="btn btn-primary" href="#/foco">${icon('play')}Começar a estudar</a>
+          <button class="btn" data-action="new-task">${icon('plus')}Tarefa</button>
+          <a class="btn btn-ghost" href="#/caderno">${icon('notebook')}Caderno</a>
         </div>
-        <div class="hero-tiles">
-          ${tile('Hábitos de hoje', `${doneN}<small>/${totalN}</small>`, act ? `${icon('flame')} ${plural(act, 'dia seguido', 'dias seguidos')}` : '', pct(doneN, totalN), 'green')}
-          ${tile('Estudo na semana', fmtMin(week), goal ? `meta ${fmtMin(goal)}` : '', pct(week, goal), 'blue')}
-          ${tile(`Livros em ${year}`, `${booksYear}${bookGoal ? `<small>/${fmtNum(bookGoal.target)}</small>` : ''}`, bookGoal ? esc(bookGoal.title) : '', pct(booksYear, bookGoal ? bookGoal.target : Math.max(booksYear, 1)), 'peach')}
+        <div class="ed-kpis">
+          ${kpi('01', 'Foco da semana', `<b data-count="${Math.floor(week / 60)}">${Math.floor(week / 60)}</b><small>h</small><b>${pad(week % 60)}</b><small>min</small>`, goal ? `${wpct}% da meta de ${fmtMin(goal)}` : 'sem meta semanal', wpct, wpct >= 100 ? 'pos' : '')}
+          ${kpi('02', 'Status de estudos', `<b data-count="${lessonsDone}">${lessonsDone}</b><small>/${lessonsAll} aulas</small>`, `${plural(activeN, 'curso ativo', 'cursos ativos')} · ${lpct}% concluído`, lpct, '')}
+          ${kpi('03', `Resumo de ${monthName}`, `<b>${fmtMin(monthMin)}</b>`, `${plural(monthLessons, 'aula', 'aulas')} · hábitos ${habPct}%${finMonth !== null ? ` · gastos ${esc(brl(finMonth))}` : ''}`, habPct, habPct >= 80 ? 'pos' : '')}
         </div>
-      </section>
-
-      <section class="stats">
-        ${stat('Dias seguidos', `${act}<small> ${act === 1 ? 'dia' : 'dias'}</small>`, 'flame', 'peach')}
-        ${stat('Aulas concluídas', String(lessonsDone), 'cap', 'sky')}
-        ${stat(`Horas estudadas em ${year}`, fmtMin(hoursYear), 'clock', 'blue')}
-        ${stat('Livros lidos (total)', String(booksAll), 'book', 'green')}
+        <div class="ed-ticker" aria-hidden="true"><div class="ed-track">${ticker}${ticker}</div></div>
       </section>
 
       <div class="grid-2">
@@ -816,6 +847,7 @@
       ${archived.length ? `<section class="card"><div class="card-head"><h2>${icon('archive')}Arquivados</h2></div><div class="list">${archived.map((h) => `<div class="list-item"><span class="habit-emoji" style="--hc:var(--c-${h.color})">${esc(h.emoji)}</span><div class="grow"><div class="list-title">${esc(h.name)}</div></div><button class="btn btn-sm" data-action="unarchive-habit" data-id="${h.id}">${icon('restore')}Restaurar</button><button class="icon-btn danger" data-action="delete-habit" data-id="${h.id}" aria-label="Apagar">${icon('trash')}</button></div>`).join('')}</div></section>` : ''}`;
   }
 
+  const dotDate = (k) => isKey(k) ? `${k.slice(8, 10)}.${k.slice(5, 7)}.${k.slice(2, 4)}` : '';
   function vEstudos(id) {
     if (id) return vCurso(id);
     const totalLessons = S.courses.reduce((a, c) => a + c.lessons.length, 0);
@@ -823,6 +855,11 @@
     const totalMin = S.sessions.reduce((a, s) => a + s.minutes, 0);
     const order = { andamento: 0, nao: 1, pausado: 2, feito: 3 };
     const list = S.courses.slice().sort((a, b) => order[courseStatus(a)] - order[courseStatus(b)] || lastActivity(b).localeCompare(lastActivity(a)) || a.name.localeCompare(b.name, 'pt-BR'));
+    const cats = [...new Set(S.courses.map((c) => c.category || 'Outros'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    if (ui.estCat && !cats.includes(ui.estCat)) ui.estCat = '';
+    const shown = list.filter((c) => !ui.estCat || (c.category || 'Outros') === ui.estCat);
+    const recent = shown.flatMap((c) => c.lessons.filter((l) => l.done && l.doneAt).map((l) => ({ l, c })))
+      .sort((x, y) => y.l.doneAt.localeCompare(x.l.doneAt)).slice(0, 10);
     return `
       <header class="page-head">
         <div><p class="eyebrow">Aprendizado</p><h1>Estudos</h1><p class="lead">Seus cursos e aulas. O progresso sobe sozinho conforme você marca as aulas.</p></div>
@@ -834,7 +871,14 @@
         ${stat('Aulas feitas', `${doneLessons}<small>/${totalLessons}</small>`, 'checkCircle', 'green')}
         ${stat('Tempo estudado', fmtMin(totalMin), 'clock', 'peach')}
       </section>
-      <div class="cards">${list.map((c) => {
+      <div class="toolbar ed-filter">
+        <div class="tabs tabs-line" role="tablist" aria-label="Categoria">${['', ...cats].map((k) => `<button class="tab ${ui.estCat === k ? 'active' : ''}" data-action="est-cat" data-k="${esc(k)}">${esc(k || 'Todos')}<span class="count">${k ? S.courses.filter((c) => (c.category || 'Outros') === k).length : S.courses.length}</span></button>`).join('')}</div>
+        <div class="seg-mini" role="group" aria-label="Visualização">
+          <button class="${ui.estView !== 'capas' ? 'on' : ''}" data-action="est-view" data-v="indice" title="Índice">${icon('list')}<span>Índice</span></button>
+          <button class="${ui.estView === 'capas' ? 'on' : ''}" data-action="est-view" data-v="capas" title="Capas">${icon('grid')}<span>Capas</span></button>
+        </div>
+      </div>
+      ${ui.estView === 'capas' ? `<div class="cards">${shown.map((c) => {
         const p = courseProgress(c), st = courseStatus(c), next = c.lessons.find((l) => !l.done);
         return `<article class="card course-card" style="--cc:var(--c-${c.color})" data-action="open-course" data-id="${c.id}" tabindex="0" role="link">
           ${courseBanner(c)}
@@ -844,7 +888,29 @@
           <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">${bar(p.pct, `var(--c-${c.color})`)}
           <div class="course-foot"><span>${p.done} de ${plural(p.total, 'aula', 'aulas')}</span><span>${p.pct}%</span></div></div>
         </article>`;
-      }).join('')}</div>`
+      }).join('')}</div>` : `<section class="ed-index" aria-label="Índice de cursos">
+        <div class="ed-ihead mono"><span>Data</span><span>Nº</span><span>Tópico / curso</span><span>Categoria</span><span>Progresso</span><span>Status</span></div>
+        ${shown.map((c, i) => {
+          const p = courseProgress(c), st = courseStatus(c), next = c.lessons.find((l) => !l.done), la = lastActivity(c);
+          return `<a class="ed-row" href="#/estudos/${encodeURIComponent(c.id)}" style="--cc:var(--c-${c.color})">
+            <span class="ed-date mono">${la ? esc(dotDate(la)) : '—'}</span>
+            <span class="ed-no mono">${pad(i + 1)}</span>
+            <span class="ed-topic"><b>${esc(c.name)}</b><small>${next ? `Próxima: ${esc(next.title)}` : p.total ? 'Todas as aulas feitas' : 'Sem aulas ainda'}</small></span>
+            <span class="ed-cat">${c.category ? `<span class="tag" style="--cc:var(--c-${c.color})">${esc(c.category)}</span>` : ''}</span>
+            <span class="ed-prog"><span class="mono">${pad(p.pct)}%</span><span class="progress"><i style="width:${p.pct}%"></i></span></span>
+            <span class="ed-status st-${st}"><i></i>${esc(STATUS[st][0])}</span>
+          </a>`;
+        }).join('')}
+      </section>
+      <section class="ed-index ed-notes" aria-label="Últimas aulas">
+        <div class="ed-sec-head"><h2>Notas recentes</h2><span class="mono">últimas aulas concluídas</span></div>
+        ${recent.length ? recent.map(({ l, c }) => `<a class="ed-row slim" href="#/estudos/${encodeURIComponent(c.id)}" style="--cc:var(--c-${c.color})">
+            <span class="ed-date mono">${esc(dotDate(l.doneAt))}</span>
+            <span class="ed-topic"><b>${esc(l.title)}</b><small>${esc(c.name)}</small></span>
+            <span class="ed-cat">${lessonHasNotes(l) ? `<span class="tag note">${icon('note')}nota</span>` : ''}</span>
+            <span class="ed-status st-feito"><i></i>Concluído</span>
+          </a>`).join('') : `<p class="hint" style="padding:16px 0">Nenhuma aula concluída nesta categoria.</p>`}
+      </section>`}`
       : empty('cap', 'Nenhum curso cadastrado', 'Adicione seus cursos (faculdade, MBA, idiomas…) e as aulas de cada um. Também dá para importar do Notion em Ajustes.', `<button class="btn btn-primary" data-action="new-course">${icon('plus')}Novo curso</button>`, true)}`;
   }
 
@@ -1544,20 +1610,80 @@
   }
 
   // Estado do editor
+  // As páginas do caderno (n.pages) são LADOS de folha, em ordem: 0 = frente da folha 1, 1 = verso da folha 1, 2 = frente da folha 2...
+  // No modo livro aberto, o verso fica à esquerda e a frente da folha seguinte à direita, como num caderno de verdade.
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const NB = {
     id: null, idx: 0, tool: 'pen', color: 'ink', hlColor: 'yellow', size: 1,
-    undo: [], redo: [], penOnly: (() => { try { return localStorage.getItem('foco.penOnly') === '1'; } catch (e) { return false; } })(),
-    W: 0, dpr: 1, g: null, flip: null, saveT: null, savingId: null,
+    undo: [], redo: [], penOnly: lsGet('foco.penOnly', '0') === '1', view: lsGet('foco.nbView', 'auto'),
+    spread: false, zoom: 1, W: 0, H: 0, sc: 1, availW: 0, availH: 0,
+    g: null, flip: null, saveT: null, dirty: new Set(), touches: new Map(), pinch: null, tap: null, scroll: null, zoomT: null,
   };
   const curNotebook = () => notebookById(NB.id);
   const curPageId = () => { const n = curNotebook(); return n ? n.pages[NB.idx] : null; };
+  const RATIO = PAGE_H / PAGE_W;
+
+  // Lados visíveis agora (-1 = contracapa)
+  function nbSides() {
+    if (!NB.spread) return [NB.idx];
+    const s = Math.floor((NB.idx + 1) / 2);
+    return [2 * s - 1, 2 * s];
+  }
+  const sideName = (i) => `Folha ${Math.floor(i / 2) + 1} · ${i % 2 ? 'verso' : 'frente'}`;
+  function nbIndicator() {
+    const n = curNotebook(); if (!n) return '';
+    const sheets = Math.max(1, Math.ceil(n.pages.length / 2));
+    if (NB.spread) {
+      const vis = nbSides().filter((i) => i >= 0);
+      return `Páginas ${vis.map((i) => i + 1).join('–')} · ${vis.map((i) => (i % 2 ? 'verso' : 'frente')).join(' + ')} · ${plural(sheets, 'folha', 'folhas')}`;
+    }
+    return `${sideName(NB.idx)} · pág. ${NB.idx + 1} de ${n.pages.length}`;
+  }
+  function ensureSide(i) {
+    const n = curNotebook(); if (!n || i < 0) return null;
+    let grew = false;
+    while (n.pages.length <= i) { const id = uid(); n.pages.push(id); pageCache.set(id, { strokes: [] }); grew = true; }
+    if (grew) save();
+    return n.pages[i];
+  }
+  const sideHasInk = (i) => { const n = curNotebook(); const pid = n && n.pages[i]; const d = pid && pageCache.get(pid); return !!(d && d.strokes.length); };
+
+  function nbToolbar() {
+    const colors = NB.tool === 'hl' ? HL_COLORS : PEN_COLORS;
+    const activeColor = NB.tool === 'hl' ? NB.hlColor : NB.color;
+    return `
+      <div class="nb-group">
+        ${[['pen', 'edit', 'Caneta'], ['hl', 'highlighter', 'Marca-texto'], ['eraser', 'eraser', 'Borracha']].map(([t, ic, l]) => `<button class="tool ${NB.tool === t ? 'active' : ''}" data-action="nb-tool" data-tool="${t}" aria-label="${l}" title="${l}" aria-pressed="${NB.tool === t}">${icon(ic)}</button>`).join('')}
+      </div>
+      <div class="nb-group" ${NB.tool === 'eraser' ? 'hidden' : ''}>
+        ${colors.map((c) => `<button class="ink-dot ${activeColor === c ? 'active' : ''}" data-action="nb-color" data-c="${c}" style="--ic:${c === 'ink' ? 'var(--ink)' : `var(--c-${c})`}" aria-label="Cor ${c === 'ink' ? 'tinta' : COLOR_NAMES[c] || c}"></button>`).join('')}
+      </div>
+      <div class="nb-group">
+        ${[0, 1, 2].map((s) => `<button class="size-dot ${NB.size === s ? 'active' : ''}" data-action="nb-size" data-s="${s}" aria-label="Espessura ${s + 1}"><i style="width:${[5, 9, 14][s]}px;height:${[5, 9, 14][s]}px"></i></button>`).join('')}
+      </div>
+      <div class="nb-group">
+        <button class="tool" data-action="nb-undo" aria-label="Desfazer" title="Desfazer" id="nb-undo" ${NB.undo.length ? '' : 'disabled'}>${icon('undo')}</button>
+        <button class="tool" data-action="nb-redo" aria-label="Refazer" title="Refazer" id="nb-redo" ${NB.redo.length ? '' : 'disabled'}>${icon('redo')}</button>
+      </div>
+      <div class="nb-group nb-zoom">
+        <button class="tool" data-action="nb-zoom" data-z="-1" aria-label="Diminuir zoom" title="Diminuir zoom">${icon('minus')}</button>
+        <button class="tool zoom-v mono" data-action="nb-zoom" data-z="0" id="nb-zoom-v" title="Ajustar à tela">${Math.round(NB.zoom * 100)}%</button>
+        <button class="tool" data-action="nb-zoom" data-z="1" aria-label="Aumentar zoom" title="Aumentar zoom">${icon('plus')}</button>
+      </div>
+      <div class="nb-group">
+        <button class="tool ${NB.spread ? 'active' : ''}" data-action="nb-view" aria-pressed="${NB.spread}" title="${NB.spread ? 'Ver uma página por vez' : 'Abrir como livro (duas páginas)'}">${icon(NB.spread ? 'bookOpen' : 'page')}<span>${NB.spread ? 'Livro' : 'Página'}</span></button>
+        <button class="tool wide ${NB.penOnly ? 'active' : ''}" data-action="nb-penonly" aria-pressed="${NB.penOnly}" title="Ligado: a caneta escreve; o dedo vira a folha, dá zoom (pinça) e move a folha">${icon('edit')}<span>Só caneta</span></button>
+      </div>`;
+  }
+  function nbRefreshBar() { const b = $('#nb-toolbar'); if (b) b.innerHTML = nbToolbar(); }
 
   function vCaderno(id) {
     if (id) return vCadernoEditor(id);
     const list = S.notebooks.slice().sort((a, b) => b.updatedAt - a.updatedAt);
     return `
       <header class="page-head">
-        <div><p class="eyebrow">Escrita à mão</p><h1>Cadernos</h1><p class="lead">Escreva com a caneta do tablet ou com o dedo. Para virar a folha, arraste o canto da página.</p></div>
+        <div><p class="eyebrow">Escrita à mão</p><h1>Cadernos</h1><p class="lead">Escreva com a caneta do tablet. Deitado, o caderno abre como um livro e você escreve na frente e no verso de cada folha. Pinça com dois dedos para dar zoom.</p></div>
         <div class="head-actions"><button class="btn btn-primary" data-action="new-notebook">${icon('plus')}Novo caderno</button></div>
       </header>
       ${list.length ? `<div class="shelf">${list.map((n) => {
@@ -1566,7 +1692,7 @@
         return `<div class="nb-item" style="--nc:var(--c-${n.color})"><a class="nb-cover nbs-${st}" href="#/caderno/${encodeURIComponent(n.id)}" style="--nc:var(--c-${n.color})" aria-label="Caderno de ${esc(n.name)}">
           ${nbCoverArt(n, st)}
           <span class="nb-label"><i class="nb-tape" aria-hidden="true"></i><b>${esc(n.name)}</b><small>${esc(c && norm(c.name) !== norm(n.name) ? c.name : PAPERS[n.paper])}</small></span>
-          <span class="nb-meta">${plural(n.pages.length, 'folha', 'folhas')}</span>
+          <span class="nb-meta">${plural(Math.max(1, Math.ceil(n.pages.length / 2)), 'folha', 'folhas')}</span>
         </a>${n.link ? `<a class="nb-link" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" title="${esc(n.link)}">${icon('arrowRight')}<span><b>Aula online</b><small>${esc(linkHost(n.link))}</small></span></a>` : ''}</div>`;
       }).join('')}
       <button class="nb-cover nb-new" data-action="new-notebook">${icon('plus')}<span>Novo caderno</span></button></div>`
@@ -1576,51 +1702,29 @@
   function vCadernoEditor(id) {
     const n = notebookById(id);
     if (!n) return `<a class="back-link" href="#/caderno">${icon('left')}Cadernos</a>${empty('notebook', 'Caderno não encontrado', 'Ele pode ter sido apagado.', '', true)}`;
-    if (NB.id !== id) { NB.id = id; NB.idx = clamp(n.last, 0, n.pages.length - 1); NB.undo = []; NB.redo = []; }
-    NB.idx = clamp(NB.idx, 0, n.pages.length - 1);
-    const colors = NB.tool === 'hl' ? HL_COLORS : PEN_COLORS;
-    const activeColor = NB.tool === 'hl' ? NB.hlColor : NB.color;
+    if (NB.id !== id) { NB.id = id; NB.idx = clamp(n.last, 0, n.pages.length - 1); NB.undo = []; NB.redo = []; NB.zoom = 1; NB.scroll = null; }
+    NB.idx = clamp(NB.idx, 0, Math.max(0, n.pages.length - 1));
     return `
       <div class="nb-editor" style="--nc:var(--c-${n.color})">
         <div class="nb-top">
           <a class="icon-btn" href="#/caderno" aria-label="Voltar aos cadernos">${icon('left')}</a>
-          <div class="nb-name"><b>${esc(n.name)}</b><small id="nb-indicator">Folha ${NB.idx + 1} de ${n.pages.length}</small></div>
+          <div class="nb-name"><b>${esc(n.name)}</b><small id="nb-indicator" class="mono">${esc(nbIndicator())}</small></div>
           <span class="spacer"></span>
-          ${n.link ? `<a class="btn btn-sm nb-link-btn" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" title="${esc(n.link)}">${icon('arrowRight')}Abrir aula</a>` : ''}
-          <button class="icon-btn" data-action="nb-export" aria-label="Salvar folha como imagem" title="Salvar folha como imagem">${icon('image')}</button>
+          ${n.link ? `<a class="btn btn-sm nb-link-btn" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" title="${esc(n.link)}">${icon('arrowRight')}<span>Abrir aula</span></a>` : ''}
+          <button class="icon-btn" data-action="nb-export" aria-label="Salvar como imagem" title="Salvar como imagem">${icon('image')}</button>
           <button class="icon-btn" data-action="nb-focus" aria-label="Tela cheia" title="Tela cheia">${icon('maximize')}</button>
           <button class="icon-btn" data-action="edit-notebook" data-id="${n.id}" aria-label="Ajustes do caderno" title="Ajustes do caderno">${icon('sliders')}</button>
         </div>
-        <div class="nb-toolbar" role="toolbar" aria-label="Ferramentas">
-          <div class="nb-group">
-            ${[['pen', 'edit', 'Caneta'], ['hl', 'highlighter', 'Marca-texto'], ['eraser', 'eraser', 'Borracha']].map(([t, ic, l]) => `<button class="tool ${NB.tool === t ? 'active' : ''}" data-action="nb-tool" data-tool="${t}" aria-label="${l}" title="${l}" aria-pressed="${NB.tool === t}">${icon(ic)}</button>`).join('')}
-          </div>
-          <div class="nb-group" ${NB.tool === 'eraser' ? 'hidden' : ''}>
-            ${colors.map((c) => `<button class="ink-dot ${activeColor === c ? 'active' : ''}" data-action="nb-color" data-c="${c}" style="--ic:${c === 'ink' ? 'var(--ink)' : `var(--c-${c})`}" aria-label="Cor ${c === 'ink' ? 'tinta' : COLOR_NAMES[c] || c}"></button>`).join('')}
-          </div>
-          <div class="nb-group">
-            ${[0, 1, 2].map((s) => `<button class="size-dot ${NB.size === s ? 'active' : ''}" data-action="nb-size" data-s="${s}" aria-label="Espessura ${s + 1}"><i style="width:${[5, 9, 14][s]}px;height:${[5, 9, 14][s]}px"></i></button>`).join('')}
-          </div>
-          <div class="nb-group">
-            <button class="tool" data-action="nb-undo" aria-label="Desfazer" title="Desfazer" id="nb-undo" ${NB.undo.length ? '' : 'disabled'}>${icon('undo')}</button>
-            <button class="tool" data-action="nb-redo" aria-label="Refazer" title="Refazer" id="nb-redo" ${NB.redo.length ? '' : 'disabled'}>${icon('redo')}</button>
-          </div>
-          <div class="nb-group">
-            <button class="tool wide ${NB.penOnly ? 'active' : ''}" data-action="nb-penonly" aria-pressed="${NB.penOnly}" title="Com isto ligado, o dedo só vira as folhas e a palma da mão não risca">${icon('edit')}<span>Só caneta</span></button>
-          </div>
-        </div>
+        <div class="nb-toolbar" id="nb-toolbar" role="toolbar" aria-label="Ferramentas">${nbToolbar()}</div>
         <div class="nb-stage" id="nb-stage">
-          <button class="nb-arrow left" data-action="nb-prev" aria-label="Folha anterior">${icon('left')}</button>
-          <div class="nb-page" id="nb-page">
-            <canvas id="nb-main"></canvas>
-            <canvas id="nb-live"></canvas>
-            <span class="nb-corner" aria-hidden="true"></span>
-          </div>
-          <button class="nb-arrow right" data-action="nb-next" aria-label="Próxima folha">${icon('right')}</button>
+          <button class="nb-arrow left" data-action="nb-prev" aria-label="Voltar a folha">${icon('left')}</button>
+          <div class="nb-scroller" id="nb-scroller"><div class="nb-book" id="nb-page"></div></div>
+          <button class="nb-arrow right" data-action="nb-next" aria-label="Virar a folha">${icon('right')}</button>
         </div>
         <div class="nb-bottom">
           <button class="btn btn-sm btn-ghost" data-action="nb-delete-page">${icon('trash')}Apagar folha</button>
-          <span class="hint">Arraste o canto da folha para virar · setas do teclado também funcionam</span>
+          <span class="hint">Arraste o canto da folha para virar · pinça para zoom · toque duplo com o dedo aproxima</span>
+          <span class="nb-pager"><button class="btn btn-sm" data-action="nb-prev" aria-label="Voltar a folha">${icon('left')}</button><button class="btn btn-sm" data-action="nb-next" aria-label="Virar a folha">Virar${icon('right')}</button></span>
           <button class="btn btn-sm btn-ghost" data-action="nb-insert-page">${icon('plus')}Folha em branco aqui</button>
         </div>
       </div>`;
@@ -1628,146 +1732,312 @@
 
   // Monta o editor depois de cada render
   function mountNotebook() {
-    const n = curNotebook(); const page = $('#nb-page'); if (!n || !page) return;
+    const n = curNotebook(); const book = $('#nb-page'); if (!n || !book) return;
     layoutNotebook();
-    const pid = curPageId();
-    const draw = () => { if (curPageId() === pid && $('#nb-main')) paintPage($('#nb-main'), pageCache.get(pid), n.paper, NB.W * NB.dpr / PAGE_W); };
-    if (pageCache.has(pid)) draw(); else { paintPage($('#nb-main'), null, n.paper, NB.W * NB.dpr / PAGE_W); loadPageData(pid).then(draw); }
-    // pré-carrega as vizinhas para virar sem atraso
-    [NB.idx - 1, NB.idx + 1].forEach((i) => { if (n.pages[i]) loadPageData(n.pages[i]); });
-    const live = $('#nb-live');
-    live.addEventListener('pointerdown', onNbDown);
-    live.addEventListener('pointermove', onNbMove);
-    live.addEventListener('pointerup', onNbUp);
-    live.addEventListener('pointercancel', onNbUp);
-    live.addEventListener('contextmenu', (e) => e.preventDefault());
+    buildSheets();
+    const sc = $('#nb-scroller');
+    book.addEventListener('pointerdown', onNbDown);
+    book.addEventListener('pointermove', onNbMove);
+    book.addEventListener('pointerup', onNbUp);
+    book.addEventListener('pointercancel', onNbCancel);
+    book.addEventListener('lostpointercapture', onNbUp);
+    book.addEventListener('contextmenu', (e) => e.preventDefault());
+    book.addEventListener('selectstart', (e) => e.preventDefault());
+    sc.addEventListener('wheel', onNbWheel, { passive: false });
+    sc.addEventListener('scroll', () => { NB.scroll = [sc.scrollLeft, sc.scrollTop]; }, { passive: true });
+    if (NB.scroll && NB.zoom > 1) { sc.scrollLeft = NB.scroll[0]; sc.scrollTop = NB.scroll[1]; }
+    nbRefreshBar();
   }
   function layoutNotebook() {
-    const stage = $('#nb-stage'), page = $('#nb-page'); if (!stage || !page) return;
+    const stage = $('#nb-stage'), book = $('#nb-page'); if (!stage || !book) return;
     const focus = document.body.classList.contains('nb-focus');
-    const top = stage.getBoundingClientRect().top + window.scrollY;
-    const bottomUi = window.innerWidth <= 860 ? 90 : 24;
-    const availH = Math.max(320, window.innerHeight - (focus ? stage.getBoundingClientRect().top : Math.min(top, 260)) - bottomUi - (focus ? 8 : 44));
-    const availW = stage.clientWidth - (window.innerWidth > 700 ? 112 : 8);
-    const W = Math.floor(Math.max(240, Math.min(availW, availH / (PAGE_H / PAGE_W), 980)));
-    NB.W = W; NB.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    page.style.width = `${W}px`; page.style.height = `${Math.round(W * PAGE_H / PAGE_W)}px`;
-    for (const c of [$('#nb-main'), $('#nb-live')]) {
-      c.width = Math.round(W * NB.dpr); c.height = Math.round(W * PAGE_H / PAGE_W * NB.dpr);
-    }
+    const r = stage.getBoundingClientRect();
+    const stageTop = Math.min(r.top + window.scrollY, focus ? 160 : 330);
+    const small = window.innerWidth <= 760;
+    NB.availH = Math.max(300, window.innerHeight - stageTop - (focus ? 10 : small ? 18 : 64));
+    NB.availW = Math.max(240, stage.clientWidth - (small ? 0 : 112));
+    const singleW = Math.min(NB.availW, NB.availH / RATIO, 1000);
+    const spreadW = Math.min(NB.availW / 2, NB.availH / RATIO, 900);
+    const auto = NB.availW >= 600 && spreadW >= Math.max(280, singleW * 0.7);
+    NB.spread = NB.availW >= 480 && (NB.view === 'spread' ? true : NB.view === 'single' ? false : auto);
+    NB.W = Math.floor(Math.max(220, NB.spread ? spreadW : singleW));
+    NB.H = Math.round(NB.W * RATIO);
+    setBookSize();
+  }
+  function setBookSize() {
+    const book = $('#nb-page'), sc = $('#nb-scroller'); if (!book || !sc) return;
+    const bw = (NB.spread ? 2 : 1) * NB.W;
+    book.style.width = `${Math.round(bw * NB.zoom)}px`;
+    book.style.height = `${Math.round(NB.H * NB.zoom)}px`;
+    sc.style.width = `${Math.round(Math.min(NB.zoom > 1 ? NB.availW : bw, bw * NB.zoom))}px`;
+    sc.style.height = `${Math.round(Math.min(NB.zoom > 1 ? NB.availH : NB.H, NB.H * NB.zoom))}px`;
+    sc.classList.toggle('zoomed', NB.zoom > 1.001);
+    book.classList.toggle('spread', NB.spread);
+    const zv = $('#nb-zoom-v'); if (zv) zv.textContent = `${Math.round(NB.zoom * 100)}%`;
+  }
+  function insideCover(n) {
+    const c = n.courseId && courseById(n.courseId);
+    return `<div class="nb-inside"><div class="nb-inside-card"><small>Este caderno pertence a</small><b>${esc(S.settings.name || 'mim')}</b><span>${esc(n.name)}${c && norm(c.name) !== norm(n.name) ? ` · ${esc(c.name)}` : ''}</span><em class="mono">${esc(PAPERS[n.paper] || '')} · desde ${esc(fmt(new Date(n.createdAt || Date.now()), { month: 'short', year: 'numeric' }).replace('.', ''))}</em></div></div>`;
+  }
+  // canvas com no máximo ~6 milhões de pixels (iPad tem limite de memória)
+  function canvasScale() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cap = NB.spread ? 2048 : 2600;
+    const cw = Math.min(Math.round(NB.W * NB.zoom * dpr), cap);
+    return cw / PAGE_W;
+  }
+  function buildSheets() {
+    const book = $('#nb-page'); const n = curNotebook(); if (!book || !n) return;
+    const sides = nbSides();
+    book.innerHTML = sides.map((i, k) => {
+      const pos = NB.spread ? (k ? 'right' : 'left') : 'solo';
+      return `<div class="nb-sheet ${pos}${i < 0 ? ' is-cover' : ''}" data-side="${i}">
+        ${pos === 'left' ? insideCover(n) : ''}
+        <canvas class="nb-main"></canvas><canvas class="nb-live"></canvas>
+        <span class="nb-pno mono">${i >= 0 ? `${i + 1}${NB.spread ? '' : ` · ${i % 2 ? 'verso' : 'frente'}`}` : ''}</span>
+        ${pos !== 'left' ? '<span class="nb-corner" data-corner="next" aria-hidden="true"></span>' : i >= 0 ? '<span class="nb-corner left" data-corner="prev" aria-hidden="true"></span>' : ''}
+      </div>`;
+    }).join('') + (NB.spread ? '<i class="nb-gutter" aria-hidden="true"></i>' : '');
+    sizeCanvases();
+    paintVisible();
+    preloadAround();
+    const ind = $('#nb-indicator'); if (ind) ind.textContent = nbIndicator();
+  }
+  function sizeCanvases() {
+    NB.sc = canvasScale();
+    const w = Math.round(PAGE_W * NB.sc), h = Math.round(PAGE_H * NB.sc);
+    $$('#nb-page canvas').forEach((c) => { if (c.width !== w) c.width = w; if (c.height !== h) c.height = h; });
+  }
+  const sheetOf = (side) => $(`#nb-page .nb-sheet[data-side="${side}"]`);
+  function paintSide(side) {
+    const n = curNotebook(), el = sheetOf(side); if (!n || !el || side < 0) return;
+    const pid = n.pages[side], cv = el.querySelector('.nb-main');
+    if (!pid) { paintPage(cv, null, n.paper, NB.sc); return; }
+    if (pageCache.has(pid)) paintPage(cv, pageCache.get(pid), n.paper, NB.sc);
+    else { paintPage(cv, null, n.paper, NB.sc); loadPageData(pid).then((d) => { const e2 = sheetOf(side); if (e2 && curNotebook() === n) paintPage(e2.querySelector('.nb-main'), d, n.paper, NB.sc); }); }
+  }
+  function paintVisible() { nbSides().forEach(paintSide); }
+  function repaintPid(pid) { const n = curNotebook(); if (!n) return; nbSides().forEach((i) => { if (n.pages[i] === pid) paintSide(i); }); }
+  function preloadAround() {
+    const n = curNotebook(); if (!n) return;
+    const sides = nbSides(); const lo = sides[0] - 2, hi = sides[sides.length - 1] + 2;
+    for (let i = Math.max(0, lo); i <= hi; i++) if (n.pages[i]) loadPageData(n.pages[i]);
   }
   let nbResizeT = null;
   window.addEventListener('resize', () => {
     if (!$('#nb-page')) return;
     clearTimeout(nbResizeT);
-    nbResizeT = setTimeout(() => { if (!NB.g && !NB.flip) mountNotebookRedraw(); }, 120);
+    nbResizeT = setTimeout(() => { if (!NB.g && !NB.flip && !NB.pinch) mountNotebookRedraw(); }, 140);
   });
   function mountNotebookRedraw() {
     const n = curNotebook(); if (!n || !$('#nb-page')) return;
-    layoutNotebook();
-    paintPage($('#nb-main'), pageCache.get(curPageId()), n.paper, NB.W * NB.dpr / PAGE_W);
+    layoutNotebook(); buildSheets();
+    const zb = $('[data-action=nb-view]'); if (zb && zb.classList.contains('active') !== NB.spread) nbRefreshBar();
   }
 
-  const toLogical = (e) => { const r = $('#nb-live').getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.height) * PAGE_H }; };
-  const round1 = (v) => Math.round(v * 10) / 10;
-
-  function onNbDown(e) {
-    if (NB.flip && NB.flip.animating) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (NB.g) return; // já existe um gesto (multi-toque)
-    if (e.pointerType === 'pen' && !NB.penOnly) {
-      NB.penOnly = true; try { localStorage.setItem('foco.penOnly', '1'); } catch (_) {}
-      const b = $('[data-action=nb-penonly]'); if (b) { b.classList.add('active'); b.setAttribute('aria-pressed', 'true'); }
-      toast('Caneta detectada: agora o dedo só vira as folhas');
-    }
-    const pt = toLogical(e);
-    const touchOnly = e.pointerType === 'touch' && NB.penOnly;
-    const inEdge = pt.x > PAGE_W - EDGE ? 'next' : pt.x < EDGE * 0.7 ? 'prev' : null;
+  /* ---- zoom ---- */
+  function zoomTo(z, cx, cy, quick) {
+    const sc = $('#nb-scroller'), book = $('#nb-page'); if (!sc || !book) return;
+    z = clamp(z, 1, 4);
+    const r = book.getBoundingClientRect();
+    if (cx === undefined) { const s = sc.getBoundingClientRect(); cx = s.left + s.width / 2; cy = s.top + s.height / 2; }
+    const bx = (cx - r.left) / NB.zoom, by = (cy - r.top) / NB.zoom;
+    NB.zoom = z;
+    setBookSize();
+    const r2 = book.getBoundingClientRect();
+    sc.scrollLeft += (r2.left + bx * z) - cx;
+    sc.scrollTop += (r2.top + by * z) - cy;
+    clearTimeout(NB.zoomT);
+    const sharpen = () => { if (!$('#nb-page')) return; const before = NB.sc; sizeCanvases(); if (NB.sc !== before || quick === 'force') paintVisible(); };
+    if (quick) NB.zoomT = setTimeout(sharpen, 180); else sharpen();
+  }
+  function onNbWheel(e) {
+    if (!(e.ctrlKey || e.metaKey)) return; // rolagem normal; Ctrl + roda (ou pinça do trackpad) = zoom
     e.preventDefault();
-    try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
-    if (inEdge || touchOnly) {
-      NB.g = { type: 'flip', id: e.pointerId, x0: e.clientX, y0: e.clientY, edge: inEdge, t0: performance.now(), lastY: e.clientY, touchOnly };
+    zoomTo(NB.zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY, true);
+  }
+
+  /* ---- toque, caneta e mouse ---- */
+  const toLogical = (e, sheet) => { const r = sheet.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * PAGE_W, y: ((e.clientY - r.top) / r.height) * PAGE_H }; };
+  const round1 = (v) => Math.round(v * 10) / 10;
+  const liveCtx = (cv) => cv._ctx || (cv._ctx = cv.getContext('2d', { desynchronized: true }) || cv.getContext('2d'));
+  const tdist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  function cancelGesture() {
+    const g = NB.g; NB.g = null; if (!g) return;
+    if (g.type === 'draw') { const c = g.live; liveCtx(c).clearRect(0, 0, c.width, c.height); }
+    if (g.type === 'erase' && g.removed) { const d = pageCache.get(g.pid); if (d) { d.strokes = g.before; repaintPid(g.pid); } }
+    if ((g.type === 'swipe' || g.type === 'flip') && NB.flip && !NB.flip.animating) endFlip(false);
+  }
+  function startPinch() {
+    const [a, b] = [...NB.touches.values()];
+    NB.pinch = { d0: Math.max(10, tdist(a, b)), z0: NB.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  }
+  function onNbDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    if (e.pointerType === 'touch') NB.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (NB.flip && NB.flip.animating) return;
+    if (e.pointerType === 'pen' && !NB.penOnly) {
+      NB.penOnly = true; lsSet('foco.penOnly', '1'); nbRefreshBar();
+      toast('Caneta detectada: o dedo agora vira a folha e dá zoom');
+    }
+    // dois dedos: pinça para zoom e mover
+    if (e.pointerType === 'touch' && NB.touches.size >= 2) {
+      if (NB.g && NB.g.pointer === 'touch') cancelGesture();
+      if (!NB.g) startPinch();
       return;
     }
+    if (NB.pinch) return;
+    // a caneta sempre ganha da palma da mão
+    if (NB.g) {
+      if (e.pointerType === 'pen' && NB.g.pointer !== 'pen') cancelGesture(); else return;
+    }
+    const book = $('#nb-page');
+    try { book.setPointerCapture(e.pointerId); } catch (_) {}
+    const corner = e.target.closest('.nb-corner');
+    const sheet = e.target.closest('.nb-sheet');
+    if (corner) { NB.g = { type: 'flip', pointer: e.pointerType, id: e.pointerId, x0: e.clientX, y0: e.clientY, edge: corner.dataset.corner, t0: performance.now() }; return; }
+    if (e.pointerType === 'touch' && NB.penOnly) {
+      const now = performance.now();
+      if (NB.tap && now - NB.tap.t < 320 && Math.hypot(e.clientX - NB.tap.x, e.clientY - NB.tap.y) < 40) {
+        NB.tap = null; zoomTo(NB.zoom > 1.05 ? 1 : 2, e.clientX, e.clientY, 'force'); return;
+      }
+      NB.tap = { t: now, x: e.clientX, y: e.clientY };
+      NB.g = { type: NB.zoom > 1.001 ? 'pan' : 'swipe', pointer: 'touch', id: e.pointerId, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, t0: now, dir: null };
+      return;
+    }
+    if (!sheet) return;
+    const side = Number(sheet.dataset.side);
+    if (side < 0) return; // contracapa
+    if (NB.idx !== side) { NB.idx = side; const n = curNotebook(); if (n && n.pages[side]) { n.last = side; } }
+    const pid = ensureSide(side);
+    if (!pageCache.has(pid)) pageCache.set(pid, { strokes: [] });
+    const pt = toLogical(e, sheet);
+    const live = sheet.querySelector('.nb-live');
     if (NB.tool === 'eraser') {
-      NB.g = { type: 'erase', id: e.pointerId, before: currentStrokes().slice(), removed: 0 };
-      eraseAt(pt);
+      NB.g = { type: 'erase', pointer: e.pointerType, id: e.pointerId, pid, sheet, before: pageCache.get(pid).strokes.slice(), removed: 0 };
+      eraseAt(NB.g, pt);
       return;
     }
     const hl = NB.tool === 'hl';
     const pr = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
     const s = { k: hl ? NB.hlColor : NB.color, w: (hl ? HL_SIZES : PEN_SIZES)[NB.size], p: [round1(pt.x), round1(pt.y), Math.round(pr * 100) / 100] };
     if (hl) s.h = 1;
-    NB.g = { type: 'draw', id: e.pointerId, s, color: inkColor(s.k), pen: e.pointerType === 'pen' };
-    drawLive();
+    NB.g = { type: 'draw', pointer: e.pointerType, id: e.pointerId, pid, sheet, live, s, color: inkColor(s.k), pen: e.pointerType === 'pen', i: 3, px: s.p[0], py: s.p[1] };
+    // um pontinho já aparece no toque
+    const ctx = liveCtx(live); ctx.fillStyle = NB.g.color;
+    if (!hl) { ctx.beginPath(); ctx.arc(s.p[0] * NB.sc, s.p[1] * NB.sc, Math.max(0.6, (s.w * NB.sc * pf(s.p[2])) / 2), 0, Math.PI * 2); ctx.fill(); }
   }
   function onNbMove(e) {
+    if (e.pointerType === 'touch' && NB.touches.has(e.pointerId)) NB.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (NB.pinch) {
+      if (NB.touches.size < 2) return;
+      e.preventDefault();
+      const [a, b] = [...NB.touches.values()];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      zoomTo(NB.pinch.z0 * tdist(a, b) / NB.pinch.d0, mx, my, true);
+      const sc = $('#nb-scroller');
+      sc.scrollLeft -= mx - NB.pinch.mx; sc.scrollTop -= my - NB.pinch.my;
+      NB.pinch.mx = mx; NB.pinch.my = my;
+      return;
+    }
     const g = NB.g; if (!g || e.pointerId !== g.id) return;
     e.preventDefault();
     const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
-    if (g.type === 'flip') {
+    if (g.type === 'pan') {
+      const sc = $('#nb-scroller');
+      sc.scrollLeft -= e.clientX - g.lx; sc.scrollTop -= e.clientY - g.ly;
+      g.lx = e.clientX; g.ly = e.clientY;
+      return;
+    }
+    if (g.type === 'swipe' || g.type === 'flip') {
       const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      if (g.type === 'swipe' && !g.dir) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) g.dir = 'h';
+        else if (Math.abs(dy) > 10) g.dir = 'v';
+        else return;
+      }
+      if (g.dir === 'v') { window.scrollBy(0, g.ly - e.clientY); g.ly = e.clientY; return; }
       if (!NB.flip) {
-        if (g.touchOnly && !g.edge && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { window.scrollBy(0, g.lastY - e.clientY); g.lastY = e.clientY; return; }
         if (Math.abs(dx) < 8) return;
         const dir = dx < 0 ? 'next' : 'prev';
         if (g.edge && g.edge !== dir) return;
         if (!startFlip(dir)) { NB.g = null; return; }
       }
-      const prog = clamp((NB.flip.dir === 'next' ? -dx : dx) / (NB.W * 0.9), 0, 1);
-      setFlip(prog);
+      const width = NB.W * NB.zoom * (NB.flip.spread ? 1.6 : 0.9);
+      setFlip(clamp((NB.flip.dir === 'next' ? -dx : dx) / width, 0, 1));
       return;
     }
-    if (g.type === 'erase') { for (const ev of evs) eraseAt(toLogical(ev)); return; }
+    if (g.type === 'erase') { for (const ev of evs) eraseAt(g, toLogical(ev, g.sheet)); return; }
     const p = g.s.p;
     for (const ev of evs) {
-      const pt = toLogical(ev);
+      const pt = toLogical(ev, g.sheet);
       const lx = p[p.length - 3], ly = p[p.length - 2];
-      if ((pt.x - lx) ** 2 + (pt.y - ly) ** 2 < 0.8) continue;
+      if ((pt.x - lx) ** 2 + (pt.y - ly) ** 2 < 0.6) continue;
       const pr = g.pen ? (ev.pressure || 0.5) : 0.5;
       p.push(round1(pt.x), round1(pt.y), Math.round(pr * 100) / 100);
     }
-    drawLive();
+    drawLive(g);
   }
   function onNbUp(e) {
+    if (e.pointerType === 'touch') NB.touches.delete(e.pointerId);
+    if (NB.pinch) { if (NB.touches.size < 2) { NB.pinch = null; zoomTo(NB.zoom, undefined, undefined, 'force'); } return; }
     const g = NB.g; if (!g || e.pointerId !== g.id) return;
     NB.g = null;
-    if (g.type === 'flip') {
-      if (!NB.flip) return;
-      const dt = performance.now() - g.t0;
-      const fast = dt < 300 && NB.flip.prog > 0.08;
-      endFlip(NB.flip.prog > 0.3 || fast);
+    if (g.type === 'pan') return;
+    if (g.type === 'swipe' || g.type === 'flip') {
+      if (!NB.flip) {
+        // toque no canto sem arrastar = vira
+        if (g.type === 'flip' && e.type === 'pointerup' && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 8) flipBy(g.edge);
+        return;
+      }
+      const fast = performance.now() - g.t0 < 320 && NB.flip.prog > 0.06;
+      endFlip(NB.flip.prog > 0.28 || fast);
       return;
     }
     if (g.type === 'erase') {
-      if (g.removed) { pushUndo(g.before); scheduleInkSave(); }
+      if (g.removed) { pushUndo(g.pid, g.before); scheduleInkSave(g.pid); }
       return;
     }
-    // finaliza o traço
-    const live = $('#nb-live'); live.getContext('2d').clearRect(0, 0, live.width, live.height);
-    const data = pageCache.get(curPageId()); if (!data) return;
-    pushUndo(data.strokes.slice());
+    // finaliza o traço: vai para a camada de baixo
+    const live = g.live; liveCtx(live).clearRect(0, 0, live.width, live.height);
+    const data = pageCache.get(g.pid); if (!data) return;
+    pushUndo(g.pid, data.strokes.slice());
     data.strokes.push(g.s);
-    const ctx = $('#nb-main').getContext('2d');
-    paintStroke(ctx, g.s, NB.W * NB.dpr / PAGE_W, g.color);
-    scheduleInkSave();
+    const main = g.sheet.querySelector('.nb-main');
+    if (main && main.isConnected) paintStroke(main.getContext('2d'), g.s, NB.sc, g.color); else repaintPid(g.pid);
+    scheduleInkSave(g.pid);
   }
-  function drawLive() {
-    const g = NB.g; const live = $('#nb-live'); if (!g || !live) return;
-    const ctx = live.getContext('2d');
-    ctx.clearRect(0, 0, live.width, live.height);
-    paintStroke(ctx, g.s, NB.W * NB.dpr / PAGE_W, g.color);
+  function onNbCancel(e) {
+    if (e.pointerType === 'touch') NB.touches.delete(e.pointerId);
+    if (NB.pinch && NB.touches.size < 2) { NB.pinch = null; zoomTo(NB.zoom, undefined, undefined, 'force'); return; }
+    const g = NB.g; if (!g || e.pointerId !== g.id) return;
+    // o sistema cancelou o toque: guarda o que já foi escrito em vez de perder
+    if (g.type === 'draw' || g.type === 'erase') { onNbUp(e); return; }
+    cancelGesture();
+  }
+  // desenha só os pedaços novos do traço (mais rápido e sem atraso)
+  function drawLive(g) {
+    const ctx = liveCtx(g.live), s = g.s, p = s.p, sc = NB.sc;
+    if (s.h) { ctx.clearRect(0, 0, g.live.width, g.live.height); paintStroke(ctx, s, sc, g.color); return; }
+    ctx.strokeStyle = g.color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    while (g.i + 3 < p.length) {
+      const i = g.i, x = p[i], y = p[i + 1], mx = (x + p[i + 3]) / 2, my = (y + p[i + 4]) / 2;
+      ctx.lineWidth = s.w * sc * pf((p[i - 1] + p[i + 2]) / 2);
+      ctx.beginPath(); ctx.moveTo(g.px * sc, g.py * sc); ctx.quadraticCurveTo(x * sc, y * sc, mx * sc, my * sc); ctx.stroke();
+      g.px = mx; g.py = my; g.i += 3;
+    }
   }
   const currentStrokes = () => (pageCache.get(curPageId()) || { strokes: [] }).strokes;
-  function eraseAt(pt) {
-    const data = pageCache.get(curPageId()); if (!data) return;
-    const r = ERASER_SIZES[NB.size], r2 = r * r;
+  function eraseAt(g, pt) {
+    const data = pageCache.get(g.pid); if (!data) return;
+    const r = ERASER_SIZES[NB.size];
     const keep = data.strokes.filter((s) => {
-      const p = s.p, extra = (s.h ? s.w / 2 : 0);
-      const rr = (r + extra) ** 2;
+      const p = s.p, rr = (r + (s.h ? s.w / 2 : 0)) ** 2;
       for (let i = 0; i < p.length; i += 3) {
         if ((p[i] - pt.x) ** 2 + (p[i + 1] - pt.y) ** 2 <= rr) return false;
-        if (i + 3 < p.length) { // distância ao segmento
+        if (i + 3 < p.length) {
           const ax = p[i], ay = p[i + 1], bx = p[i + 3], by = p[i + 4];
           const l2 = (bx - ax) ** 2 + (by - ay) ** 2;
           if (l2 > 0) {
@@ -1778,15 +2048,14 @@
       }
       return true;
     });
-    void r2;
     if (keep.length !== data.strokes.length) {
-      NB.g.removed += data.strokes.length - keep.length;
+      g.removed += data.strokes.length - keep.length;
       data.strokes = keep;
-      paintPage($('#nb-main'), data, curNotebook().paper, NB.W * NB.dpr / PAGE_W);
+      repaintPid(g.pid);
     }
   }
-  function pushUndo(prev) {
-    NB.undo.push(prev); if (NB.undo.length > 80) NB.undo.shift();
+  function pushUndo(pid, prev) {
+    NB.undo.push({ pid, strokes: prev }); if (NB.undo.length > 100) NB.undo.shift();
     NB.redo = [];
     syncUndoButtons();
   }
@@ -1795,93 +2064,117 @@
     if (u) u.disabled = !NB.undo.length; if (r) r.disabled = !NB.redo.length;
   }
   function nbUndoRedo(fromStack, toStack) {
-    const data = pageCache.get(curPageId()); if (!data || !fromStack.length) return;
-    toStack.push(data.strokes.slice());
-    data.strokes = fromStack.pop();
-    paintPage($('#nb-main'), data, curNotebook().paper, NB.W * NB.dpr / PAGE_W);
-    syncUndoButtons(); scheduleInkSave();
+    if (!fromStack.length) return;
+    const e = fromStack.pop(); const data = pageCache.get(e.pid); if (!data) return;
+    toStack.push({ pid: e.pid, strokes: data.strokes.slice() });
+    data.strokes = e.strokes;
+    repaintPid(e.pid); syncUndoButtons(); scheduleInkSave(e.pid);
   }
-  function scheduleInkSave() {
-    const pid = curPageId(), nbId = NB.id; if (!pid) return;
-    clearTimeout(NB.saveT);
-    NB.savingId = pid;
-    NB.saveT = setTimeout(() => flushInk(pid, nbId), 450);
-  }
-  async function flushInk(pid = NB.savingId, nbId = NB.id) {
-    clearTimeout(NB.saveT); NB.saveT = null;
+  function scheduleInkSave(pid) {
     if (!pid) return;
-    NB.savingId = null;
-    const data = pageCache.get(pid); if (!data) return;
-    await inkDB.set(pid, { strokes: data.strokes });
-    const n = notebookById(nbId); if (n) { n.updatedAt = Date.now(); save(); }
+    NB.dirty.add(pid);
+    clearTimeout(NB.saveT);
+    NB.saveT = setTimeout(() => flushInk(), 450);
+  }
+  async function flushInk() {
+    clearTimeout(NB.saveT); NB.saveT = null;
+    const ids = [...NB.dirty]; NB.dirty.clear();
+    for (const pid of ids) { const data = pageCache.get(pid); if (data) await inkDB.set(pid, { strokes: data.strokes }); }
+    if (ids.length) { const n = S.notebooks.find((x) => x.pages.includes(ids[0])); if (n) { n.updatedAt = Date.now(); save(); } }
   }
 
-  // Virar a folha
+  /* ---- virar a folha ---- */
+  function makeLeaf(host, origin) {
+    const leaf = document.createElement('div');
+    leaf.className = `nb-leaf from-${origin}`;
+    leaf.innerHTML = '<div class="nb-face front"><canvas></canvas><i class="nb-shade"></i></div><div class="nb-face back"><canvas></canvas><i class="nb-shade"></i></div>';
+    const [fc, bc] = leaf.querySelectorAll('canvas');
+    const ref = host.querySelector('.nb-main');
+    fc.width = bc.width = ref.width; fc.height = bc.height = ref.height;
+    host.appendChild(leaf);
+    return { leaf, fc, bc };
+  }
+  function paintInto(cv, side) {
+    const n = curNotebook(); const pid = n.pages[side];
+    paintPage(cv, pid ? pageCache.get(pid) : null, n.paper, NB.sc);
+    if (pid && !pageCache.has(pid)) loadPageData(pid).then((d) => { if (cv.isConnected) paintPage(cv, d, n.paper, NB.sc); });
+  }
   function startFlip(dir) {
     const n = curNotebook(); if (!n || NB.flip) return false;
-    if (dir === 'prev' && NB.idx === 0) { nudge('left'); return false; }
-    if (dir === 'next' && NB.idx === n.pages.length - 1 && !currentStrokes().length) { nudge('right'); toast('Escreva nesta folha para abrir a próxima'); return false; }
     if (NB.saveT) flushInk();
-    const page = $('#nb-page');
-    const sc = NB.W * NB.dpr / PAGE_W;
-    const leaf = document.createElement('div');
-    leaf.className = 'nb-leaf';
-    leaf.innerHTML = '<div class="nb-face front"><canvas></canvas><i class="nb-shade"></i></div><div class="nb-face back"><i class="nb-shade"></i></div>';
-    const lc = leaf.querySelector('canvas');
-    lc.width = $('#nb-main').width; lc.height = $('#nb-main').height;
-    let targetIdx;
-    if (dir === 'next') {
-      lc.getContext('2d').drawImage($('#nb-main'), 0, 0);
-      targetIdx = NB.idx + 1;
-      const nextId = n.pages[targetIdx];
-      paintPage($('#nb-main'), nextId ? pageCache.get(nextId) : null, n.paper, sc);
-      if (nextId && !pageCache.has(nextId)) loadPageData(nextId).then((d) => { if (NB.flip && NB.flip.target === targetIdx) paintPage($('#nb-main'), d, n.paper, sc); });
-    } else {
-      targetIdx = NB.idx - 1;
-      const prevId = n.pages[targetIdx];
-      paintPage(lc, pageCache.get(prevId), n.paper, sc);
-      if (!pageCache.has(prevId)) loadPageData(prevId).then((d) => { if (NB.flip && NB.flip.target === targetIdx) paintPage(lc, d, n.paper, sc); });
+    if (NB.zoom > 1.001) { NB.zoom = 1; setBookSize(); sizeCanvases(); paintVisible(); }
+    if (!NB.spread) {
+      const solo = sheetOf(NB.idx); if (!solo) return false;
+      if (dir === 'prev' && NB.idx === 0) { nudge('left'); return false; }
+      if (dir === 'next' && NB.idx >= n.pages.length - 1 && !sideHasInk(NB.idx)) { nudge('right'); toast('Escreva nesta página para abrir a próxima'); return false; }
+      const target = NB.idx + (dir === 'next' ? 1 : -1);
+      if (dir === 'next') ensureSide(target);
+      const { leaf, fc, bc } = makeLeaf(solo, 'left');
+      const main = solo.querySelector('.nb-main');
+      if (dir === 'next') { fc.getContext('2d').drawImage(main, 0, 0); paintInto(main, target); }
+      else paintInto(fc, target);
+      paintPage(bc, null, n.paper, NB.sc); bc.parentNode.classList.add('blank');
+      NB.flip = { dir, leaf, prog: 0, target, animating: false, spread: false };
+      setFlip(0);
+      return true;
     }
-    page.appendChild(leaf);
-    NB.flip = { dir, leaf, prog: 0, target: targetIdx, animating: false };
+    const [L, R] = nbSides();
+    if (dir === 'next') {
+      const written = [L, R].some((i) => i >= 0 && sideHasInk(i));
+      if (R + 1 >= n.pages.length && !written) { nudge('right'); toast('Escreva nestas páginas para abrir as próximas'); return false; }
+      ensureSide(R); ensureSide(R + 2);
+      const right = sheetOf(R); if (!right) return false;
+      const { leaf, fc, bc } = makeLeaf(right, 'left');
+      fc.getContext('2d').drawImage(right.querySelector('.nb-main'), 0, 0);
+      paintInto(bc, R + 1);
+      paintInto(right.querySelector('.nb-main'), R + 2);
+      const pno = right.querySelector('.nb-pno'); if (pno) pno.textContent = R + 3;
+      NB.flip = { dir, leaf, prog: 0, target: R + 1, animating: false, spread: true };
+    } else {
+      if (L < 0) { nudge('left'); return false; }
+      const left = sheetOf(L); if (!left) return false;
+      const { leaf, fc, bc } = makeLeaf(left, 'right');
+      fc.getContext('2d').drawImage(left.querySelector('.nb-main'), 0, 0);
+      paintInto(bc, L - 1);
+      if (L - 2 >= 0) paintInto(left.querySelector('.nb-main'), L - 2);
+      else left.classList.add('is-cover');
+      const pno = left.querySelector('.nb-pno'); if (pno) pno.textContent = L - 2 >= 0 ? L - 1 : '';
+      NB.flip = { dir, leaf, prog: 0, target: L - 1, animating: false, spread: true };
+    }
     setFlip(0);
     return true;
   }
   function setFlip(prog) {
     const f = NB.flip; if (!f) return;
     f.prog = prog;
-    const angle = f.dir === 'next' ? -prog * 180 : -(1 - prog) * 180;
+    let angle;
+    if (!f.spread) angle = f.dir === 'next' ? -prog * 180 : -(1 - prog) * 180;
+    else angle = f.dir === 'next' ? -prog * 180 : prog * 180;
     f.leaf.style.transform = `rotateY(${angle}deg)`;
-    const a = Math.abs(angle);
-    f.leaf.style.setProperty('--shade', String(Math.sin((a * Math.PI) / 180) * 0.35));
+    f.leaf.style.setProperty('--shade', String(Math.sin((Math.abs(angle) * Math.PI) / 180) * 0.38));
+    f.leaf.style.setProperty('--curl', String(Math.sin((Math.abs(angle) * Math.PI) / 180)));
   }
   function endFlip(complete) {
-    const f = NB.flip; if (!f) return;
+    const f = NB.flip; if (!f || f.animating) return;
     f.animating = true;
     f.leaf.classList.add('animating');
     const finalProg = complete ? 1 : 0;
-    const dur = 380 * Math.max(0.35, Math.abs(finalProg - f.prog));
+    const dur = 520 * Math.max(0.35, Math.abs(finalProg - f.prog));
     f.leaf.style.transitionDuration = `${dur}ms`;
-    requestAnimationFrame(() => setFlip(finalProg));
-    setTimeout(() => finishFlip(complete), dur + 30);
+    requestAnimationFrame(() => requestAnimationFrame(() => setFlip(finalProg)));
+    setTimeout(() => finishFlip(complete), dur + 40);
   }
   function finishFlip(complete) {
     const f = NB.flip; if (!f) return;
     const n = curNotebook();
     f.leaf.remove(); NB.flip = null;
     if (!n) return;
-    const sc = NB.W * NB.dpr / PAGE_W;
     if (complete) {
-      if (f.target >= n.pages.length) { n.pages.push(uid()); pageCache.set(n.pages[f.target], { strokes: [] }); }
+      ensureSide(f.target);
       NB.idx = f.target; NB.undo = []; NB.redo = []; syncUndoButtons();
       n.last = NB.idx; save();
-      const pid = curPageId();
-      loadPageData(pid).then((d) => { if (curPageId() === pid) paintPage($('#nb-main'), d, n.paper, sc); });
-      [NB.idx - 1, NB.idx + 1].forEach((i) => { if (n.pages[i]) loadPageData(n.pages[i]); });
-    } else {
-      paintPage($('#nb-main'), pageCache.get(curPageId()), n.paper, sc);
     }
-    const ind = $('#nb-indicator'); if (ind) ind.textContent = `Folha ${NB.idx + 1} de ${n.pages.length}`;
+    buildSheets();
   }
   function flipBy(dir) {
     if (NB.flip || NB.g) return;
@@ -1923,14 +2216,21 @@
   }
 
   function exportPagePNG() {
-    const n = curNotebook(); const pid = curPageId(); if (!n || !pid) return;
-    const c = document.createElement('canvas');
-    const sc = 2; c.width = PAGE_W * sc / 1.25; c.height = PAGE_H * sc / 1.25;
-    paintPage(c, pageCache.get(pid), n.paper, sc / 1.25);
+    const n = curNotebook(); if (!n) return;
+    const sides = nbSides().filter((i) => i >= 0 && n.pages[i]);
+    if (!sides.length) return;
+    const sc = 1.6, w = Math.round(PAGE_W * sc), h = Math.round(PAGE_H * sc);
+    const c = document.createElement('canvas'); c.width = w * sides.length; c.height = h;
+    const ctx = c.getContext('2d');
+    sides.forEach((i, k) => {
+      const t = document.createElement('canvas'); t.width = w; t.height = h;
+      paintPage(t, pageCache.get(n.pages[i]), n.paper, sc);
+      ctx.drawImage(t, k * w, 0);
+    });
     c.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = `${n.name.replace(/[^\wÀ-ſ -]/g, '')}-folha-${NB.idx + 1}.png`;
+      a.href = URL.createObjectURL(blob); a.download = `${n.name.replace(/[^\wÀ-ſ -]/g, '')}-pag-${sides.map((i) => i + 1).join('-')}.png`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
@@ -2133,6 +2433,193 @@
     return html || empty('list', 'Aba vazia', 'Nada nesta aba ainda.');
   }
 
+  /* ---------------- carros (abas Carro_* da planilha) ---------------- */
+  const parseBRL = (v) => { const t = String(v || '').replace(/[R$\s ]/g, ''); if (!t || t === '-') return 0; const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return isFinite(n) ? n : 0; };
+  const brDate = (v) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v || '').trim()); return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : ''; };
+  const toBrDate = (k) => isKey(k) ? `${k.slice(8, 10)}/${k.slice(5, 7)}/${k.slice(0, 4)}` : '';
+  const isPaid = (v) => /^(done|pago|paga|ok|quitad[oa]|✅)$/i.test(String(v || '').trim());
+  const isCarTab = (a) => /^carro/i.test(a.nome);
+  function carParse(aba) {
+    const secs = []; let title = '', name = '', cur = null;
+    aba.linhas.forEach((r, i) => {
+      const cells = r.filter((x) => x !== '');
+      if (!cells.length) { cur = null; return; }
+      if (cells.length === 1) { if (!name) name = cells[0]; title = cells[0]; cur = null; return; }
+      if (!cur) {
+        const h = r.map((x) => norm(x));
+        const col = (f) => h.findIndex(f);
+        cur = { title, head: r, linha: i + 1, cols: { desc: col((x) => x === 'despesa' || x === 'descricao'), valor: col((x) => x === 'valor'), par: col((x) => x === 'par' || x.startsWith('parc')), status: col((x) => x === 'status'), data: col((x) => x.startsWith('dt') || x.startsWith('data') || x.startsWith('venc')) }, rows: [], last: i + 1 };
+        secs.push(cur); return;
+      }
+      const g = (k) => (cur.cols[k] >= 0 ? (r[cur.cols[k]] || '') : '');
+      cur.last = i + 1;
+      cur.rows.push({ linha: i + 1, desc: g('desc'), valor: parseBRL(g('valor')), par: g('par'), status: g('status'), pago: isPaid(g('status')), data: brDate(g('data')) });
+    });
+    return { nome: aba.nome, name: name || aba.nome.replace(/^Carro_?/i, ''), secs: secs.filter((s) => s.rows.length && s.cols.status >= 0) };
+  }
+  const CAR = { i: 0, sec: 0, filtro: 'todas', boost: 0, all: false };
+  // Ilustração do carro (SUV cupê, de lado), feita só com SVG
+  function carSVG(moving) {
+    const wheel = (cx) => `<g class="cw" transform="translate(${cx} 101)"><circle r="26" class="tire"/><circle r="16.5" class="rim"/><g class="spokes">${[0, 72, 144, 216, 288].map((a) => `<path d="M0 -4 L0 -15.5" transform="rotate(${a})"/>`).join('')}</g><circle r="4" class="hub"/></g>`;
+    return `<svg class="car-svg${moving ? ' moving' : ''}" viewBox="0 0 370 140" aria-hidden="true">
+      <defs>
+        <linearGradient id="carBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--car-hi)"/><stop offset=".55" stop-color="var(--car)"/><stop offset="1" stop-color="var(--car-lo)"/></linearGradient>
+        <linearGradient id="carGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--glass-hi)"/><stop offset="1" stop-color="var(--glass-lo)"/></linearGradient>
+        <linearGradient id="carBeam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="rgba(255,255,255,.28)"/><stop offset="1" stop-color="rgba(255,255,255,0)"/></linearGradient>
+      </defs>
+      <ellipse class="car-shadow" cx="186" cy="128" rx="152" ry="6"/>
+      <path class="beam" d="M345 79 L372 64 L372 104 Z" fill="url(#carBeam)"/>
+      <g class="car-body">
+        <path class="body" d="M28 94 L31 70 Q33 58 50 54 L92 44 Q124 30 168 27 L210 27 Q230 28 246 40 L272 58 Q304 62 330 71 Q343 76 344 88 L345 94 Q345 99 338 99 L304 99 A35 35 0 0 0 236 99 L129 99 A35 35 0 0 0 61 99 L35 99 Q28 99 28 94 Z"/>
+        <path class="glass" d="M104 48 Q134 36 170 34 L178 34 L178 57 L98 57 Z"/>
+        <path class="glass" d="M184 34 L210 34 Q224 35 234 43 L254 57 L184 57 Z"/>
+        <path class="trim" d="M96 61 L268 61 M182 33 L182 96 M60 79 L340 81"/>
+        <path class="rails" d="M118 29 Q150 22 198 22"/>
+        <path class="spoiler" d="M44 56 L74 49"/>
+        <rect class="handle" x="150" y="65" width="14" height="2.6" rx="1.3"/><rect class="handle" x="214" y="65" width="14" height="2.6" rx="1.3"/>
+        <path class="mirror" d="M251 52 l9 0 l2 6 l-9 0 z"/>
+        <path class="head" d="M320 72 Q336 74 343 82 L328 82 Q322 78 316 75 Z"/>
+        <path class="tail" d="M31 68 Q38 63 52 61 L50 68 L32 71 Z"/>
+        <path class="clad" d="M57 99 A38 38 0 0 1 133 99 M232 99 A38 38 0 0 1 308 99 M133 97.5 L232 97.5 M28 95 L58 95 M308 95 L344 95"/>
+      </g>
+      ${wheel(95)}${wheel(270)}
+    </svg>`;
+  }
+  function carPanel(aba) {
+    const car = carParse(aba);
+    if (!car.secs.length) return `<section class="card">${finTabela(aba.linhas)}</section>`;
+    const hoje = todayKey();
+    const fin = car.secs.find((s) => /parcela|financ/i.test(s.title)) || car.secs[0];
+    const rowsF = fin.rows.filter((r) => r.valor || r.data);
+    const pagas = rowsF.filter((r) => r.pago), falta = rowsF.filter((r) => !r.pago);
+    const soma = (a) => a.reduce((q, r) => q + r.valor, 0);
+    const pct = rowsF.length ? (pagas.length / rowsF.length) * 100 : 0;
+    const prox = falta.slice().sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999'))[0];
+    const fimK = rowsF.reduce((m, r) => (r.data > m ? r.data : m), '');
+    const quitado = rowsF.length && !falta.length;
+    const atras = car.secs.flatMap((s) => s.rows).filter((r) => !r.pago && r.data && r.data < hoje && r.valor);
+    CAR.sec = clamp(CAR.sec, 0, car.secs.length - 1);
+    const sec = car.secs[CAR.sec];
+    let vis = sec.rows.filter((r) => (r.valor || r.data || r.pago) && (CAR.filtro === 'todas' || (CAR.filtro === 'pagas' ? r.pago : !r.pago)));
+    const vazias = sec.rows.filter((r) => !r.valor && !r.data && !r.pago).length;
+    let cut = 0;
+    if (!CAR.all && vis.length > 14) {
+      const k = Math.max(0, vis.findIndex((r) => !r.pago));
+      const from = clamp(k - 3, 0, Math.max(0, vis.length - 12));
+      cut = vis.length - 12;
+      vis.splice(0, from); vis.splice(12);
+    }
+    const nextRow = sec.rows.filter((r) => !r.pago && (r.valor || r.data)).sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999'))[0];
+    const meses = (k) => { if (!k) return ''; const d = fromKey(k), t = today(); const m = (d.getFullYear() - t.getFullYear()) * 12 + d.getMonth() - t.getMonth(); return m <= 0 ? 'este mês' : m === 1 ? 'mês que vem' : `em ${m} meses`; };
+    const uniform = new Set(sec.rows.map((r) => r.desc)).size <= 1;
+    return `
+      <section class="car-hero${quitado ? ' parked' : ''}${CAR.boost > Date.now() ? ' boost' : ''}">
+        <div class="car-stage" data-action="car-honk" title="Biiip">
+          <div class="car-sky"><i class="sun"></i><div class="city c1"></div><div class="city c2"></div></div>
+          <div class="car-speed"><i></i><i></i><i></i><i></i></div>
+          <div class="car-wrap">${carSVG(!quitado)}</div>
+          <div class="car-road"><i class="lane"></i></div>
+          <span class="car-plate mono">${esc(car.name)}</span>
+          ${quitado ? '<span class="car-badge mono">QUITADO ✦</span>' : ''}
+        </div>
+        <div class="car-info">
+          <p class="eyebrow">${esc(car.name)}</p>
+          <h2 class="car-title">${quitado ? 'Carro quitado.' : `Parcela <b data-count="${pagas.length + 1}">${pagas.length + 1}</b> de ${rowsF.length}`}</h2>
+          <div class="car-kv">
+            <div><span>Pago</span><b class="mono">${esc(brl(soma(pagas)))}</b></div>
+            <div><span>Falta</span><b class="mono">${esc(brl(soma(falta)))}</b></div>
+            <div><span>Próxima</span><b class="mono">${prox ? `${esc(dotDate(prox.data))}` : '—'}</b><small>${prox ? `${esc(brl(prox.valor))} · ${esc(meses(prox.data))}` : ''}</small></div>
+            <div><span>Quitação</span><b class="mono">${fimK ? esc(fmtKey(fimK, { month: 'short', year: 'numeric' })) : '—'}</b><small>${fimK && !quitado ? esc(meses(fimK)) : ''}</small></div>
+          </div>
+          <div class="car-route" style="--p:${pct.toFixed(2)}%">
+            <div class="cr-line"><i></i></div>
+            <span class="cr-car" aria-hidden="true">${icon('car')}</span>
+            <div class="cr-labels mono"><span>Início</span><span>${Math.round(pct)}% do caminho</span><span>🏁 Quitado</span></div>
+          </div>
+          ${atras.length ? `<p class="car-alert">${icon('clock')}${plural(atras.length, 'conta atrasada', 'contas atrasadas')} no carro. Marque como paga quando pagar.</p>` : ''}
+        </div>
+      </section>
+      <section class="card car-table-card">
+        <div class="card-head"><h2>${icon('list')}Pagamentos do carro</h2><span class="card-sub">toque em "Pendente" para marcar como pago · grava na planilha</span></div>
+        <div class="toolbar">
+          <div class="tabs tabs-line">${car.secs.map((s, i) => `<button class="tab ${i === CAR.sec ? 'active' : ''}" data-action="car-sec" data-i="${i}">${esc(cap(s.title.toLowerCase()).replace(/\(.*$/, '').trim())}<span class="count">${s.rows.filter((r) => r.pago).length}/${s.rows.filter((r) => r.valor || r.data || r.pago).length}</span></button>`).join('')}</div>
+          <div class="seg-mini">${[['todas', 'Todas'], ['pendentes', 'A pagar'], ['pagas', 'Pagas']].map(([k, l]) => `<button class="${CAR.filtro === k ? 'on' : ''}" data-action="car-filtro" data-k="${k}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="car-table" role="table">
+          <div class="ct-row ct-head mono" role="row"><span>Nº</span><span>${uniform ? 'Vencimento' : 'Despesa'}</span><span class="r">Valor</span><span>Status</span><span></span></div>
+          ${vis.length ? vis.map((r) => {
+            const late = !r.pago && r.data && r.data < hoje;
+            return `<div class="ct-row${r.pago ? ' is-paid' : ''}${late ? ' is-late' : ''}${nextRow && r.linha === nextRow.linha ? ' is-next' : ''}" role="row">
+              <span class="mono ct-n">${esc(r.par || '—')}</span>
+              <span class="ct-d">${uniform ? `<b class="mono">${r.data ? esc(dotDate(r.data)) : '—'}</b><small>${r.data ? esc(fmtKey(r.data, { weekday: 'short' })) : ''}${nextRow && r.linha === nextRow.linha ? ' · próxima' : late ? ' · atrasada' : ''}</small>` : `<b>${esc(r.desc)}</b><small class="mono">${r.data ? esc(dotDate(r.data)) : 'sem data'}</small>`}</span>
+              <span class="mono r ct-v">${r.valor ? esc(brl(r.valor)) : '—'}</span>
+              <span><button class="pay-toggle${r.pago ? ' on' : ''}" data-action="car-pay" data-aba="${esc(car.nome)}" data-linha="${r.linha}" data-col="${sec.cols.status + 1}" aria-pressed="${r.pago}"><i></i><span>${r.pago ? 'Pago' : late ? 'Atrasada' : 'Pendente'}</span></button></span>
+              <span class="r"><button class="icon-btn" data-action="car-edit" data-aba="${esc(car.nome)}" data-linha="${r.linha}" data-sec="${CAR.sec}" aria-label="Editar">${icon('edit')}</button></span>
+            </div>`;
+          }).join('') : `<p class="hint" style="padding:18px 4px">Nada aqui com esse filtro.</p>`}
+        </div>
+        ${cut ? `<button class="ct-more mono" data-action="car-all">Mostrar todas (${cut + 12}) ↓</button>` : CAR.all && sec.rows.length > 14 ? `<button class="ct-more mono" data-action="car-all">Mostrar menos ↑</button>` : ''}
+        <div class="car-foot">
+          <button class="btn btn-sm" data-action="car-add" data-aba="${esc(car.nome)}">${icon('plus')}Adicionar despesa</button>
+          <span class="hint">${vazias ? `${plural(vazias, 'linha vazia', 'linhas vazias')} na planilha escondida${vazias === 1 ? '' : 's'} · ` : ''}Pago = "Done" na planilha</span>
+        </div>
+      </section>`;
+  }
+  function carFind(abaNome) { const d = FIN.data; const aba = d && (d.abas || []).find((a) => a.nome === abaNome); return aba ? { aba, car: carParse(aba) } : null; }
+  function carSet(abaNome, linha, col, valor) {
+    const x = carFind(abaNome); if (!x) return;
+    const r = x.aba.linhas[linha - 1]; if (!r) return;
+    while (r.length < col) r.push('');
+    r[col - 1] = valor;
+  }
+  async function carSave(body, okMsg) {
+    try {
+      const d = await finPost(body);
+      if (!d.versao || d.versao < 2) { toast('A planilha ainda não aceita edições pelo app. Peça ao Claude para atualizar a ponte.', { error: true, ms: 7000 }); finLoad(true); return false; }
+      if (okMsg) toast(okMsg);
+      finRedraw(); return true;
+    } catch (e) { toast('Não consegui gravar na planilha. Tente de novo.', { error: true }); finLoad(true); return false; }
+  }
+  function carForm(abaNome, linha, secIdx) {
+    const x = carFind(abaNome); if (!x) return;
+    const { car } = x;
+    const isNew = !linha;
+    let sec = car.secs[secIdx] || car.secs[0], row = null;
+    if (!isNew) { for (const s of car.secs) { const r = s.rows.find((q) => q.linha === linha); if (r) { sec = s; row = r; break; } } if (!row) return; }
+    const sug = isNew ? (() => { const last = sec.rows[sec.rows.length - 1]; return { desc: last ? last.desc : '', par: last && /^\d+$/.test(last.par) ? String(Number(last.par) + 1) : '' }; })() : null;
+    openModal({
+      title: isNew ? 'Adicionar despesa do carro' : `Editar ${row.par ? `parcela ${row.par}` : 'despesa'}`,
+      body: `<div class="form-grid">
+        ${isNew ? `<label class="field full"><span>Onde</span><select class="select" name="sec">${car.secs.map((s, i) => `<option value="${i}" ${s === sec ? 'selected' : ''}>${esc(cap(s.title.toLowerCase()))}</option>`).join('')}</select></label>` : ''}
+        <label class="field full"><span>Descrição</span><input class="input" name="desc" maxlength="120" value="${esc(isNew ? sug.desc : row.desc)}" placeholder="Gasolina, lavagem, IPVA…"></label>
+        <label class="field"><span>Valor (R$)</span><input class="input" name="valor" inputmode="decimal" value="${!isNew && row.valor ? esc(String(row.valor).replace('.', ',')) : ''}" placeholder="0,00"></label>
+        <label class="field"><span>Parcela</span><input class="input" name="par" inputmode="numeric" maxlength="10" value="${esc(isNew ? sug.par : row.par)}" placeholder="1"></label>
+        <label class="field"><span>Vencimento</span><input class="input" type="date" name="data" value="${esc(isNew ? todayKey() : row.data)}"></label>
+        <label class="field"><span>Status</span><select class="select" name="status"><option value="Pendente">Pendente</option><option value="Done" ${!isNew && row.pago ? 'selected' : ''}>Pago</option></select></label>
+      </div><p class="lead" style="margin:12px 0 0;font-size:13px">Grava direto na aba ${esc(car.nome)} da planilha.</p>`,
+      submit: isNew ? 'Adicionar' : 'Salvar',
+      onSubmit: (fd) => {
+        const s = isNew ? (car.secs[Number(fd.get('sec'))] || sec) : sec;
+        const valor = num(String(fd.get('valor') || '').replace(/\./g, '').replace('R$', '').trim(), 0);
+        const parS = String(fd.get('par') || '').trim();
+        const vals = { desc: String(fd.get('desc') || '').trim().slice(0, 120), valor: valor || '', par: /^\d+$/.test(parS) ? Number(parS) : parS, status: String(fd.get('status')) === 'Done' ? 'Done' : 'Pendente', data: toBrDate(String(fd.get('data') || '')) };
+        if (isNew && !vals.desc) { toast('Escreva a descrição', { error: true }); return false; }
+        const byCol = {};
+        Object.entries(s.cols).forEach(([k, c]) => { if (c >= 0) byCol[c + 1] = vals[k]; });
+        if (isNew) {
+          const width = Math.max(...Object.keys(byCol).map(Number));
+          const arr = Array.from({ length: width }, (_, i) => (byCol[i + 1] !== undefined ? byCol[i + 1] : ''));
+          toast('Gravando na planilha…');
+          carSave({ acao: 'inserir', aba: car.nome, apos: s.last, valores: arr }, `${vals.desc} adicionado`);
+        } else {
+          Object.entries(byCol).forEach(([c, v]) => carSet(car.nome, linha, Number(c), typeof v === 'number' ? String(v) : v));
+          finRedraw();
+          carSave({ acao: 'linha', aba: car.nome, linha, valores: byCol }, 'Salvo na planilha');
+        }
+      },
+    });
+  }
+
   function vFinancas(id) {
     if (id && id.startsWith('c/')) {
       const ok = finConectar(id.slice(2));
@@ -2165,7 +2652,8 @@
     const atual = d.atualizado ? fmt(new Date(d.atualizado), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
     const linha = (a, b, sub) => `<div class="fin-row"><div class="grow"><div class="list-title">${a}</div>${sub ? `<div class="list-sub">${sub}</div>` : ''}</div><strong>${b}</strong></div>`;
     const abas = d.abas || [];
-    const aba = abas[FIN.aba] || abas[0];
+    const cars = abas.filter(isCarTab), obras = abas.filter((a2) => !isCarTab(a2));
+    const obra = obras[FIN.aba] || obras[0];
     const iMes = meses.indexOf(mes);
     return `<div class="fin-page">` + head(`<span class="card-sub">${FIN.loading ? 'atualizando…' : FIN.erro ? esc(FIN.erro) : `lido às ${esc(atual)}`}</span><button class="btn" data-action="fin-refresh" ${FIN.loading ? 'disabled' : ''}>${icon('restore')}Atualizar</button><button class="btn btn-primary" data-action="fin-new">${icon('plus')}Lançar gasto</button>`) + `
       <div class="toolbar"><div class="tabs">
@@ -2195,29 +2683,154 @@
           ${contas.length ? contas.map((x) => linha(`${x.pago ? '' : `<span class="dot" style="--cc:var(--c-red)"></span> `}${esc(x.desc)}`, brl(x.valor), [x.pago ? 'pago ✅' : 'a pagar', x.parcelas ? `${esc(x.parcelas)} parcelas restantes` : ''].filter(Boolean).join(' · '))).join('') : empty('file', 'Sem contas neste mês', 'A aba Despesas não tem linhas para este mês.')}
         </section>
       </div>
-      ${abas.length ? `<section class="card">
-        <div class="card-head"><h2>${icon('archive')}Outras abas</h2><span class="card-sub">obras e carros</span></div>
-        <div class="toolbar" style="margin:0 0 12px"><div class="tabs">${abas.map((a, i) => `<button class="tab ${a === aba ? 'active' : ''}" data-action="fin-aba" data-i="${i}">${esc(a.nome)}</button>`).join('')}</div></div>
-        ${finTabela(aba.linhas)}
+      ${cars.length ? `<div class="car-switch">${cars.length > 1 ? `<div class="tabs tabs-line">${cars.map((x, i) => `<button class="tab ${i === CAR.i ? 'active' : ''}" data-action="car-i" data-i="${i}">${icon('car')}${esc(carParse(x).name)}</button>`).join('')}</div>` : ''}</div>
+      ${carPanel(cars[clamp(CAR.i, 0, cars.length - 1)])}` : ''}
+      ${obras.length ? `<section class="card">
+        <div class="card-head"><h2>${icon('archive')}Obras</h2><span class="card-sub">abas da planilha</span></div>
+        <div class="toolbar" style="margin:0 0 12px"><div class="tabs tabs-line">${obras.map((a2, i) => `<button class="tab ${a2 === obra ? 'active' : ''}" data-action="fin-aba" data-i="${i}">${esc(a2.nome)}</button>`).join('')}</div></div>
+        ${finTabela(obra.linhas)}
       </section>` : ''}</div>`;
   }
 
   const VIEWS = { caderno: vCaderno, hoje: vHoje, agenda: vAgenda, habitos: vHabitos, estudos: vEstudos, foco: vFoco, livros: vLivros, metas: vMetas, tarefas: vTarefas, viagens: vViagens, financas: vFinancas };
-  const NAV = [['hoje', 'Hoje', 'home'], ['agenda', 'Agenda', 'calendar'], ['habitos', 'Hábitos', 'checkCircle'], ['estudos', 'Estudos', 'cap'], ['caderno', 'Caderno', 'notebook'], ['foco', 'Foco', 'timer'], ['livros', 'Livros', 'book'], ['tarefas', 'Tarefas', 'kanban'], ['viagens', 'Viagens', 'car'], ['financas', 'Finanças', 'wallet']];
-  const ROUTES = [...NAV, ['metas', 'Metas', 'target']];
+  const NAV = [['hoje', 'Visão Geral', 'home'], ['estudos', 'Estudos', 'cap'], ['financas', 'Finanças', 'wallet']];
+  const NAV2 = [['agenda', 'Agenda', 'calendar'], ['habitos', 'Hábitos', 'checkCircle'], ['caderno', 'Caderno', 'notebook'], ['foco', 'Foco', 'timer'], ['livros', 'Livros', 'book'], ['tarefas', 'Tarefas', 'kanban'], ['metas', 'Metas', 'target'], ['viagens', 'Viagens', 'car']];
+  const ROUTES = [...NAV, ...NAV2];
+  const WIDE = ['agenda', 'tarefas', 'caderno', 'livros'];
+
+  /* ---------------- logo ---------------- */
+  // Visor de foco: anel com mira, um F e o ponto verde (o foco).
+  const logoMark = (cls = '') => `<svg class="logo-mark ${cls}" viewBox="0 0 40 40" aria-hidden="true">
+    <g class="lm-spin"><circle class="lm-ring" cx="20" cy="20" r="16.5" pathLength="100"/>
+    <path class="lm-ticks" d="M20 .8v3.6M20 35.6v3.6M.8 20h3.6M35.6 20h3.6"/></g>
+    <path class="lm-f" d="M15 27.5v-15h10.5M15 20h6.2" pathLength="100"/>
+    <circle class="lm-halo" cx="26.2" cy="20" r="2.4"/><circle class="lm-dot" cx="26.2" cy="20" r="2.4"/></svg>`;
 
   /* ---------------- render ---------------- */
   function renderSidebar() {
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-    $('#sidebar').innerHTML = `
-      <div class="brand"><div class="brand-mark">${icon('check')}</div><div><div class="brand-name">Foco</div><div class="brand-sub">estudos & hábitos</div></div></div>
-      <button class="search-btn" data-action="palette">${icon('search')}<span>Buscar ou criar…</span><kbd>${mac ? '⌘' : 'Ctrl'} K</kbd></button>
-      <nav class="nav">${NAV.map(([r, l, i]) => `<a href="#/${r}" class="nav-item" data-route="${r}">${icon(i)}<span>${l}</span>${r === 'foco' ? '<span class="nav-timer" id="nav-timer"></span>' : ''}</a>`).join('')}</nav>
-      <div class="sidebar-foot">
-        <button class="nav-item" data-action="settings">${icon('sliders')}<span>Ajustes</span></button>
-        <button class="theme-toggle" data-action="toggle-theme" aria-label="Alternar tema claro/escuro" title="Alternar tema">${icon('sun')}${icon('moon')}</button>
-      </div>`;
+    const link = ([r, l], i, sub) => `<a href="#/${r}" class="nav-item${sub ? ' sub' : ''}" data-route="${r}">${sub ? '' : `<span class="nav-n">0${i + 1}</span>`}<span>${l}</span>${r === 'foco' ? '<span class="nav-timer" id="nav-timer"></span>' : ''}</a>`;
+    $('#topbar').innerHTML = `
+      <div class="tb-row">
+        <a class="brand" href="#/hoje" aria-label="Foco, ir para a Visão Geral">${logoMark()}<span class="brand-word"><b>foco<i>.</i></b><small>hub pessoal</small></span></a>
+        <nav class="nav nav-main" aria-label="Principal">${NAV.map((n, i) => link(n, i)).join('')}<span class="nav-ink" aria-hidden="true"></span></nav>
+        <div class="tb-actions">
+          <span class="tb-clock mono" id="tb-clock" aria-hidden="true"></span>
+          <button class="icon-btn" data-action="palette" aria-label="Buscar (${mac ? '⌘' : 'Ctrl'} K)" title="Buscar · ${mac ? '⌘' : 'Ctrl'} K">${icon('search')}</button>
+          <button class="icon-btn theme-toggle" data-action="toggle-theme" aria-label="Alternar tema claro/escuro" title="Alternar tema">${icon('sun')}${icon('moon')}</button>
+          <button class="icon-btn" data-action="settings" aria-label="Ajustes" title="Ajustes">${icon('sliders')}</button>
+        </div>
+      </div>
+      <nav class="tb-index" aria-label="Seções">
+        <span class="tb-index-l mono">Índice</span>
+        ${NAV.map((n, i) => link(n, i, true).replace('nav-item sub', 'nav-item sub only-m')).join('')}
+        ${NAV2.map((n, i) => link(n, i, true)).join('')}
+      </nav>
+      <i class="tb-progress" id="tb-progress" aria-hidden="true"></i>`;
   }
+  function placeNavInk() {
+    const ink = $('.nav-ink'); if (!ink) return;
+    const a = $('.nav-main .nav-item.active');
+    if (!a) { ink.style.opacity = '0'; return; }
+    ink.style.opacity = '1';
+    ink.style.transform = `translateX(${a.offsetLeft}px)`;
+    ink.style.width = `${a.offsetWidth}px`;
+    const s = $('.tb-index .nav-item.active');
+    if (s && s.scrollIntoView && s.parentNode.scrollWidth > s.parentNode.clientWidth) {
+      const nav = s.parentNode; nav.scrollTo({ left: s.offsetLeft - nav.clientWidth / 2 + s.offsetWidth / 2, behavior: 'smooth' });
+    }
+  }
+  window.addEventListener('resize', placeNavInk);
+  window.addEventListener('scroll', () => {
+    const p = $('#tb-progress'); if (!p) return;
+    const h = document.documentElement.scrollHeight - innerHeight;
+    p.style.transform = `scaleX(${h > 0 ? clamp(scrollY / h, 0, 1) : 0})`;
+    document.body.classList.toggle('scrolled', scrollY > 8);
+  }, { passive: true });
+
+  /* ---------------- efeitos ---------------- */
+  const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  let revealIO = null;
+  function fxEnter(root) {
+    if (!root) return;
+    // entrada em cascata dos blocos da página
+    const blocks = [];
+    const collect = (el) => [...el.children].forEach((c) => {
+      if (c.classList.contains('grid-2') || c.classList.contains('fin-page') || c.classList.contains('stack')) collect(c); else blocks.push(c);
+    });
+    collect(root);
+    if (!reduceMotion() && 'IntersectionObserver' in window && !root.querySelector('.nb-editor')) {
+      if (revealIO) revealIO.disconnect();
+      revealIO = new IntersectionObserver((ents) => ents.forEach((en) => {
+        if (en.isIntersecting) { en.target.classList.add('in'); revealIO.unobserve(en.target); }
+      }), { rootMargin: '0px 0px -4% 0px' });
+      let k = 0;
+      blocks.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        el.classList.add('reveal');
+        el.style.setProperty('--rd', `${r.top < innerHeight ? Math.min(k++, 8) * 70 : 0}ms`);
+        revealIO.observe(el);
+      });
+    }
+    // números que sobem
+    $$('[data-count]', root).forEach((el) => {
+      const to = Number(el.dataset.count); if (!isFinite(to) || reduceMotion()) return;
+      const dec = Number(el.dataset.dec || 0), t0 = performance.now(), dur = 1200;
+      const fmtN = (v) => v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      const step = (now) => {
+        const q = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - q, 4);
+        el.textContent = fmtN(to * e);
+        if (q < 1) requestAnimationFrame(step);
+      };
+      el.textContent = fmtN(0); requestAnimationFrame(step);
+    });
+    // título que se monta letra a letra
+    $$('[data-split]', root).forEach((el) => {
+      if (reduceMotion()) return;
+      let i = 0;
+      const walk = (node) => {
+        [...node.childNodes].forEach((c) => {
+          if (c.nodeType === 3) {
+            const frag = document.createDocumentFragment();
+            for (const ch of c.textContent) {
+              const s = document.createElement('span'); s.className = 'ch'; s.textContent = ch;
+              s.style.setProperty('--d', `${i++ * 26}ms`); frag.appendChild(s);
+            }
+            c.replaceWith(frag);
+          } else if (c.nodeType === 1) walk(c);
+        });
+      };
+      walk(el); el.classList.add('split');
+    });
+    // texto que se "decodifica"
+    $$('[data-scramble]', root).forEach((el) => {
+      if (reduceMotion()) return;
+      const final = el.textContent, glyphs = '01/\\_<>#%+*';
+      let f = 0;
+      const run = () => {
+        f++;
+        el.textContent = [...final].map((ch, i) => (ch === ' ' || i < f * 1.8 ? ch : glyphs[(i * 7 + f) % glyphs.length])).join('');
+        if (f * 1.8 < final.length) setTimeout(run, 26); else el.textContent = final;
+      };
+      run();
+    });
+  }
+  // luz que segue o cursor nos cartões
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const c = e.target.closest && e.target.closest('.card, .kpi, .car-stage');
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    c.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }, { passive: true });
+  function tickClock() {
+    const el = $('#tb-clock'); if (!el) return;
+    const d = new Date();
+    el.textContent = `SP ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+  setInterval(tickClock, 1000);
+
   function route() {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
     const [page, ...rest] = h.split('/');
@@ -2228,7 +2841,7 @@
   function render() {
     const r = route();
     const key = `${r.page}/${r.id || ''}`;
-    const navPage = r.page === 'metas' ? 'hoje' : r.page;
+    const navPage = r.page;
     $$('.nav-item[data-route]').forEach((a) => {
       const on = a.dataset.route === navPage;
       a.classList.toggle('active', on);
@@ -2236,6 +2849,7 @@
     });
     const changed = key !== ui.lastRoute;
     if (NB.saveT && (r.page !== 'caderno' || r.id !== NB.id)) flushInk();
+    if (r.page !== 'caderno' || r.id !== NB.id) { NB.touches.clear(); NB.pinch = null; }
     if (!(r.page === 'caderno' && r.id)) document.body.classList.remove('nb-focus');
     NB.g = null; NB.flip = null;
     const active = document.activeElement;
@@ -2243,7 +2857,9 @@
     let html;
     try { html = VIEWS[r.page](r.id); }
     catch (e) { console.error(e); html = empty('x', 'Algo deu errado nesta tela', String(e && e.message || e), '', true); }
-    $('#main').innerHTML = `<div class="page${changed ? ' enter' : ''}">${html}</div>`;
+    $('#main').innerHTML = `<div class="page page-${r.page}${WIDE.includes(r.page) ? ' wide' : ''}${changed ? ' enter' : ''}">${html}</div>`;
+    placeNavInk();
+    if (changed) fxEnter($('#main .page'));
     if (r.page === 'viagens') tripPaint();
     if (r.page === 'financas' && changed && finCfg() && FIN.data) setTimeout(() => finLoad(true), 0);
     if (changed) { ui.lastRoute = key; window.scrollTo(0, 0); }
@@ -2842,6 +3458,24 @@
     'fin-new': () => (finCfg() ? finForm() : finConnectForm()),
     'fin-mes': (el) => { if (el.dataset.m) { FIN.mes = el.dataset.m; render(); } },
     'fin-aba': (el) => { FIN.aba = Number(el.dataset.i) || 0; render(); },
+    'car-i': (el) => { CAR.i = Number(el.dataset.i) || 0; CAR.sec = 0; render(); },
+    'car-sec': (el) => { CAR.sec = Number(el.dataset.i) || 0; render(); },
+    'car-all': () => { CAR.all = !CAR.all; render(); },
+    'car-filtro': (el) => { CAR.filtro = el.dataset.k || 'todas'; render(); },
+    'car-honk': () => { const st = $('.car-hero'); if (!st) return; st.classList.remove('honk'); void st.offsetWidth; st.classList.add('honk'); },
+    'car-edit': (el) => carForm(el.dataset.aba, Number(el.dataset.linha), Number(el.dataset.sec)),
+    'car-add': (el) => carForm(el.dataset.aba, 0, CAR.sec),
+    'car-pay': (el) => {
+      const aba = el.dataset.aba, linha = Number(el.dataset.linha), col = Number(el.dataset.col);
+      if (!aba || !linha || !col) return;
+      const pago = el.getAttribute('aria-pressed') !== 'true';
+      carSet(aba, linha, col, pago ? 'Done' : 'Pendente');
+      if (pago) CAR.boost = Date.now() + 1600;
+      finRedraw();
+      carSave({ acao: 'linha', aba, linha, valores: { [col]: pago ? 'Done' : 'Pendente' } }, pago ? 'Marcado como pago ✓' : 'Voltou para pendente');
+    },
+    'est-cat': (el) => { ui.estCat = el.dataset.k || ''; render(); },
+    'est-view': (el) => { ui.estView = el.dataset.v === 'capas' ? 'capas' : 'indice'; try { localStorage.setItem('foco.estView', ui.estView); } catch (e) {} render(); },
     'toggle-habit': (el) => {
       const id = el.dataset.id, k = el.dataset.date;
       if (!isKey(k) || k > todayKey()) return;
@@ -2971,12 +3605,14 @@
       if (!n) { n = { id: uid(), name: c.name, color: c.color, courseId: c.id, paper: 'lines', pages: [uid()], last: 0, createdAt: Date.now(), updatedAt: Date.now() }; S.notebooks.push(n); save(); }
       location.hash = `#/caderno/${encodeURIComponent(n.id)}`;
     },
-    'nb-tool': (el) => { NB.tool = el.dataset.tool; render(); },
-    'nb-color': (el) => { if (NB.tool === 'hl') NB.hlColor = el.dataset.c; else NB.color = el.dataset.c; render(); },
-    'nb-size': (el) => { NB.size = Number(el.dataset.s); render(); },
+    'nb-tool': (el) => { NB.tool = el.dataset.tool; nbRefreshBar(); },
+    'nb-color': (el) => { if (NB.tool === 'hl') NB.hlColor = el.dataset.c; else NB.color = el.dataset.c; nbRefreshBar(); },
+    'nb-size': (el) => { NB.size = Number(el.dataset.s); nbRefreshBar(); },
     'nb-undo': () => nbUndoRedo(NB.undo, NB.redo),
     'nb-redo': () => nbUndoRedo(NB.redo, NB.undo),
-    'nb-penonly': () => { NB.penOnly = !NB.penOnly; try { localStorage.setItem('foco.penOnly', NB.penOnly ? '1' : '0'); } catch (_) {} render(); toast(NB.penOnly ? 'Só caneta: o dedo vira as folhas e não risca' : 'Dedo e caneta escrevem'); },
+    'nb-zoom': (el) => { const d = Number(el.dataset.z); zoomTo(d === 0 ? 1 : NB.zoom * (d > 0 ? 1.25 : 0.8), undefined, undefined, 'force'); },
+    'nb-view': () => { NB.view = NB.spread ? 'single' : 'spread'; lsSet('foco.nbView', NB.view); NB.zoom = 1; mountNotebookRedraw(); nbRefreshBar(); toast(NB.spread ? 'Livro aberto: verso à esquerda, frente à direita' : 'Uma página por vez'); },
+    'nb-penonly': () => { NB.penOnly = !NB.penOnly; lsSet('foco.penOnly', NB.penOnly ? '1' : '0'); nbRefreshBar(); toast(NB.penOnly ? 'Só caneta: o dedo vira a folha, dá zoom e move' : 'Dedo e caneta escrevem (dois dedos = zoom)'); },
     'nb-prev': () => flipBy('prev'),
     'nb-next': () => flipBy('next'),
     'nb-export': () => exportPagePNG(),
@@ -2984,19 +3620,28 @@
       const on = !document.body.classList.contains('nb-focus');
       document.body.classList.toggle('nb-focus', on);
       try { if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) {}
-      setTimeout(mountNotebookRedraw, 80);
+      setTimeout(mountNotebookRedraw, 120);
     },
     'nb-delete-page': () => {
       const n = curNotebook(); if (!n) return;
-      if (n.pages.length === 1) { const d = pageCache.get(n.pages[0]); if (d && d.strokes.length) { pushUndo(d.strokes.slice()); d.strokes = []; scheduleInkSave(); mountNotebookRedraw(); toast('Folha limpa'); } return; }
-      const idx = NB.idx;
-      withUndo('Folha apagada', () => { n.pages.splice(idx, 1); NB.idx = Math.min(idx, n.pages.length - 1); n.last = NB.idx; NB.undo = []; NB.redo = []; });
+      if (NB.saveT) flushInk();
+      const first = NB.idx - (NB.idx % 2);
+      if (n.pages.length <= 2) {
+        const ids = n.pages.slice(0, 2).filter((pid) => { const d = pageCache.get(pid); return d && d.strokes.length; });
+        if (!ids.length) return;
+        ids.forEach((pid) => { const d = pageCache.get(pid); pushUndo(pid, d.strokes.slice()); d.strokes = []; scheduleInkSave(pid); });
+        mountNotebookRedraw(); toast('Folha limpa (frente e verso)');
+        return;
+      }
+      withUndo(`Folha ${first / 2 + 1} apagada (frente e verso)`, () => { n.pages.splice(first, 2); NB.idx = clamp(first, 0, n.pages.length - 1); n.last = NB.idx; NB.undo = []; NB.redo = []; });
     },
     'nb-insert-page': () => {
       const n = curNotebook(); if (!n) return;
       if (NB.saveT) flushInk();
-      const id = uid(); pageCache.set(id, { strokes: [] });
-      commit(() => { n.pages.splice(NB.idx + 1, 0, id); NB.idx += 1; n.last = NB.idx; NB.undo = []; NB.redo = []; });
+      const at = NB.idx - (NB.idx % 2) + 2;
+      const a1 = uid(), a2 = uid(); pageCache.set(a1, { strokes: [] }); pageCache.set(a2, { strokes: [] });
+      commit(() => { while (n.pages.length < at) { const x = uid(); pageCache.set(x, { strokes: [] }); n.pages.push(x); } n.pages.splice(at, 0, a1, a2); NB.idx = at; n.last = NB.idx; NB.undo = []; NB.redo = []; });
+      toast('Folha em branco inserida');
     },
     'agenda-week': (el) => { const d = Number(el.dataset.dir); ui.agendaWeek = d === 0 ? 0 : clamp((ui.agendaWeek || 0) + d, -52, 52); render(); },
     'new-plan': (el) => planForm(null, el.dataset.day !== undefined ? Number(el.dataset.day) : undefined),
@@ -3148,7 +3793,7 @@
 
   /* ---------------- início ---------------- */
   applyTheme();
-  renderSidebar();
+  renderSidebar(); tickClock();
   try { if (!localStorage.getItem(STORE_KEY)) save(); } catch (e) {}
   if (window.FOCO_NOTION && S.settings.notionImport !== String(window.FOCO_NOTION.version || 'sim')) {
     try {
