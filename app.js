@@ -100,6 +100,9 @@
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+    car: '<path d="M5 17h14M3.5 17v-4.2a2 2 0 0 1 .4-1.2L6.5 8a2 2 0 0 1 1.6-.8h7.8a2 2 0 0 1 1.6.8l2.6 3.6a2 2 0 0 1 .4 1.2V17"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M3.5 12.5h17"/>',
+    fuel: '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10"/><path d="M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   };
   const icon = (name, size) => `<svg class="icon i-${name}" ${size ? `style="font-size:${size}px"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -1951,8 +1954,90 @@
     } catch (e) {}
   }
 
-  const VIEWS = { caderno: vCaderno, hoje: vHoje, agenda: vAgenda, habitos: vHabitos, estudos: vEstudos, foco: vFoco, livros: vLivros, metas: vMetas, tarefas: vTarefas };
-  const NAV = [['hoje', 'Hoje', 'home'], ['agenda', 'Agenda', 'calendar'], ['habitos', 'Hábitos', 'checkCircle'], ['estudos', 'Estudos', 'cap'], ['caderno', 'Caderno', 'notebook'], ['foco', 'Foco', 'timer'], ['livros', 'Livros', 'book'], ['tarefas', 'Tarefas', 'kanban']];
+
+  /* ---------------- viagens ---------------- */
+  const TRIP_KEY = 'foco.viagem.saquarema';
+  const TRIP_DEF = { km: 525, kml: 14, preco: 6.40, ped: 38, comPed: false, real: '' };
+  function tripState() {
+    try { return Object.assign({}, TRIP_DEF, JSON.parse(localStorage.getItem(TRIP_KEY) || '{}')); } catch (e) { return Object.assign({}, TRIP_DEF); }
+  }
+  const brl = (n) => (isFinite(n) ? n : 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  function tripCalc(t) {
+    const km = +t.km || 0, kml = +t.kml || 1, preco = +t.preco || 0, ped = +t.ped || 0;
+    const litros = km / kml, gas = litros * preco;
+    const real = parseFloat(String(t.real).replace(',', '.'));
+    const usouReal = isFinite(real) && real > 0;
+    return { litros, gas, total: gas * 2, tia: ((usouReal ? real : gas) + (t.comPed ? ped : 0)) / 2, usouReal };
+  }
+  function tripPaint() {
+    const box = document.querySelector('.trip-calc'); if (!box) return;
+    const t = tripState(), c = tripCalc(t);
+    const set = (k, v) => { const el = box.querySelector(`[data-out="${k}"]`); if (el) el.textContent = v; };
+    set('litros', `${c.litros.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L`);
+    set('gas', brl(c.gas)); set('total', brl(c.total)); set('tia', brl(c.tia));
+    set('tia-nota', c.usouReal ? 'Com o valor real gasto na volta' : 'Estimativa: metade da gasolina da volta');
+    const sc = (kml) => brl(((+t.km || 0) / kml) * (+t.preco || 0) / 2 + (t.comPed ? (+t.ped || 0) / 2 : 0));
+    set('s12', sc(12)); set('s14', sc(14)); set('s16', sc(16));
+  }
+  document.addEventListener('input', (e) => {
+    const el = e.target.closest && e.target.closest('.trip-calc [data-trip]'); if (!el) return;
+    const t = tripState();
+    t[el.dataset.trip] = el.type === 'checkbox' ? el.checked : el.value;
+    localStorage.setItem(TRIP_KEY, JSON.stringify(t));
+    tripPaint();
+  });
+  function vViagens() {
+    const t = tripState(), c = tripCalc(t);
+    const today = todayKey();
+    const status = today < '2026-12-24' ? ['Em breve', 'blue'] : today <= '2026-12-27' ? ['Acontecendo', 'green'] : ['Concluída', 'ghost'];
+    const num = (k, label, step, hint) => `<label class="field"><span>${label}</span><input class="input" type="number" inputmode="decimal" step="${step}" min="0" data-trip="${k}" value="${esc(String(t[k]))}">${hint ? `<small>${hint}</small>` : ''}</label>`;
+    const row = (a, b) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">${a}</span><strong style="text-align:right">${b}</strong></div>`;
+    return `
+      <header class="page-head">
+        <div><p class="eyebrow">Viagens</p><h1>Natal em Saquarema</h1><p class="lead">De São Paulo (zona leste) até Bacaxá, Saquarema (RJ), de 24 a 27 de dezembro de 2026, de Fastback T200. Na volta, a gasolina é dividida com a tia.</p></div>
+        <div class="head-actions">${chip(status[0], status[1])}</div>
+      </header>
+      <div class="trip-calc">
+        <div class="stats">
+          ${stat('Distância por trecho', '525<small>km</small>', 'pin', 'blue', '<div class="stat-label" style="margin-top:2px">≈ 1.050 km ida e volta</div>')}
+          ${stat('Litros por trecho', `<span data-out="litros"></span>`, 'fuel', 'peach')}
+          ${stat('Gasolina ida + volta', `<span data-out="total"></span>`, 'car', 'lavender')}
+          ${stat('Parte da tia', `<span data-out="tia"></span>`, 'spark', 'green', '<div class="stat-label" style="margin-top:2px" data-out="tia-nota"></div>')}
+        </div>
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-head"><h2>${icon('fuel')}Calculadora da gasolina</h2><span class="card-sub">muda na hora</span></div>
+            <div class="form-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+              ${num('km', 'Km por trecho', '1', 'SP → Saquarema')}
+              ${num('kml', 'Consumo (km/l)', '0.1', 'Inmetro, estrada: 13,9')}
+              ${num('preco', 'Gasolina (R$/L)', '0.01', 'ANP nov/2026: SP 6,35 · RJ 6,50')}
+              ${num('ped', 'Pedágios da volta (R$)', '0.5', 'estimativa')}
+            </div>
+            <label style="display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:500"><input type="checkbox" data-trip="comPed" ${t.comPed ? 'checked' : ''}> Dividir os pedágios da volta também</label>
+            <label class="field" style="margin-top:14px"><span>Quanto você gastou de verdade na volta (R$)</span><input class="input" type="text" inputmode="decimal" placeholder="Preencha no dia 27 para fechar a conta" data-trip="real" value="${esc(String(t.real))}"><small>Encha o tanque em Saquarema antes de sair, encha de novo em SP e some os abastecimentos.</small></label>
+            <div style="margin-top:14px">${row('Gasolina por trecho', '<span data-out="gas"></span>')}</div>
+          </section>
+          <div class="stack">
+            <section class="card">
+              <div class="card-head"><h2>${icon('target')}Cenários para a tia</h2><span class="card-sub">metade da volta</span></div>
+              ${row('Consumo ruim, 12 km/l', '<span data-out="s12"></span>')}
+              ${row('Base, 14 km/l', '<span data-out="s14"></span>')}
+              ${row('Consumo bom, 16 km/l', '<span data-out="s16"></span>')}
+            </section>
+            <section class="card">
+              <div class="card-head"><h2>${icon('pin')}Roteiro</h2><span class="card-sub">~6h30 a 7h por trecho</span></div>
+              ${row('Ida', 'qui, 24/12')}
+              ${row('Volta, com a tia', 'dom, 27/12')}
+              ${row('Caminho', 'Dutra → Linha Vermelha → Ponte Rio-Niterói → BR-101 → RJ-106')}
+              ${row('Tanque do carro', '47 L, dá um trecho inteiro')}
+            </section>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const VIEWS = { caderno: vCaderno, hoje: vHoje, agenda: vAgenda, habitos: vHabitos, estudos: vEstudos, foco: vFoco, livros: vLivros, metas: vMetas, tarefas: vTarefas, viagens: vViagens };
+  const NAV = [['hoje', 'Hoje', 'home'], ['agenda', 'Agenda', 'calendar'], ['habitos', 'Hábitos', 'checkCircle'], ['estudos', 'Estudos', 'cap'], ['caderno', 'Caderno', 'notebook'], ['foco', 'Foco', 'timer'], ['livros', 'Livros', 'book'], ['tarefas', 'Tarefas', 'kanban'], ['viagens', 'Viagens', 'car']];
   const ROUTES = [...NAV, ['metas', 'Metas', 'target']];
 
   /* ---------------- render ---------------- */
@@ -1993,6 +2078,7 @@
     try { html = VIEWS[r.page](r.id); }
     catch (e) { console.error(e); html = empty('x', 'Algo deu errado nesta tela', String(e && e.message || e), '', true); }
     $('#main').innerHTML = `<div class="page${changed ? ' enter' : ''}">${html}</div>`;
+    if (r.page === 'viagens') tripPaint();
     if (changed) { ui.lastRoute = key; window.scrollTo(0, 0); }
     if (r.page === 'caderno' && r.id && notebookById(r.id)) mountNotebook();
     const focusId = ui.refocus || activeId;
